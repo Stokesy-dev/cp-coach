@@ -1,16 +1,18 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import Login from './pages/Login';
 import LinkHandle from './pages/LinkHandle';
 import Dashboard from './pages/Dashboard';
 import Settings from './pages/Settings';
+import Demo from './pages/Demo';
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/demo" element={<Demo />} />
+        <Route element={<AuthProvider><Outlet /></AuthProvider>}>
           <Route path="/" element={<Login />} />
           <Route path="/link-handle" element={
             <ProtectedRoute requireHandle={false}>
@@ -27,9 +29,9 @@ function App() {
               <Settings />
             </ProtectedRoute>
           } />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 }
 

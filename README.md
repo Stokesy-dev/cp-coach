@@ -1,101 +1,70 @@
-# CPCoach Web 🚀
+# CPCoach
 
-CPCoach is a modern, full-stack web application designed to be your personal competitive programming coach. It automatically analyzes your Codeforces history, discovers your weakest areas, and provides tailored problem recommendations that dynamically adjust to your skill level.
+CPCoach turns Codeforces practice into a roadmap. It identifies the topic with the weakest solve rate, recommends a problem near the target rating, and adjusts difficulty after feedback.
 
-## 🛠️ Technology Stack
+## Try the guest demo locally
 
-This project is built using a modern, scalable JavaScript/TypeScript ecosystem:
+Open the landing page and select **Try Demo**, or go straight to [`/demo`](http://localhost:5173/demo). The demo loads labeled sample practice history and a recommendation at **1500** from the Express backend. **Simulate pass** raises the target to **1600**. **Simulate fail** lowers it to **1400**. **Reset sample** returns to the same starting point. If a request fails, **Retry** repeats that request.
 
-### Frontend
-- **Framework:** React + Vite
-- **Styling:** Tailwind CSS + Lucide Icons
-- **Deployment:** Vercel
+The guest endpoints use the same weakness scoring, rating-band search and feedback rules as signed-in recommendations. They use an in-memory sample catalog and a rule-based explanation. Each simulation starts from the sample's original target. The guest flow requires no database, account, Codeforces requests or LLM credentials.
 
-### Backend
-- **Framework:** Node.js + Express
-- **Language:** TypeScript
-- **Authentication:** JWT (JSON Web Tokens) with robust Email/Password flow (bcrypt hashing)
-- **Deployment:** Render
+### Local setup
 
-### Database
-- **ORM:** Prisma
-- **Database:** PostgreSQL (hosted on Neon)
+Use Node.js 24 as configured in CI. Run these commands in one terminal from the repository root.
 
----
-
-## 🌐 Live Application
-The frontend is deployed on Vercel and the backend is deployed on Render.
-**👉 [Play with CPCoach Live Here](https://cp-coach-psi.vercel.app/) 👈**
-
----
-
-## 🌟 Key Features
-
-1. **Secure Authentication:** 
-   - Robust Email and Password registration system.
-   - Secure Bearer token architecture for seamless cross-domain API calls.
-2. **Codeforces Integration:** 
-   - Connects directly to the public Codeforces API to ingest user submissions.
-3. **Weak-Area Analysis:** 
-   - Calculates weighted weakness scores based on your solve rates for specific algorithm tags (e.g., Dynamic Programming, Graphs).
-4. **Dynamic Target Rating:** 
-   - Recommends problems at exactly the right difficulty. Passes bump the difficulty up, failures drop it down.
-5. **Modern UI:** 
-   - Glassmorphism, animated transitions, and a dark-mode optimized interface built with Tailwind CSS.
-
----
-
-## 🚀 Deployment Architecture
-
-The application is deployed using a decoupled microservices architecture:
-
-- **Frontend (Vercel):** The React application is built and served globally via Vercel's edge network. It uses environment variables (`VITE_API_URL`) to communicate securely with the backend.
-- **Backend (Render):** The Express API is hosted on Render, handling all heavy computation, Codeforces API rate-limiting, and database interactions.
-- **Database (Neon):** Serverless PostgreSQL database for instant scaling and secure data persistence.
-
----
-
-## 💻 Local Development Setup
-
-To run this project locally on your machine:
-
-### 1. Database Setup
-1. Create a free PostgreSQL database on [Neon](https://neon.tech).
-2. Get your connection string.
-
-### 2. Backend Setup
 ```bash
 cd backend
-npm install
-```
-Create a `.env` file in the `backend/` directory:
-```env
-DATABASE_URL="your-neon-postgres-url"
-JWT_SECRET="your-secret-key"
-FRONTEND_URL="http://localhost:5173"
-```
-Run the database migrations and start the server:
-```bash
-npx prisma db push
-npm run dev
+npm ci
+npm run build
+JWT_SECRET="$(openssl rand -hex 32)" FRONTEND_URL=http://localhost:5173 PORT=5001 npm start
 ```
 
-### 3. Frontend Setup
+In a second terminal, from the repository root:
+
 ```bash
 cd frontend
-npm install
+npm ci
+VITE_API_URL=http://localhost:5001 npm run dev -- --host localhost --port 5173 --strictPort
 ```
-Create a `.env` file in the `frontend/` directory:
-```env
-VITE_API_URL="http://localhost:5001"
-```
-Start the development server:
+
+To check direct routing against a production build locally, stop the dev server and run the following from `frontend/`.
+
 ```bash
-npm run dev
+VITE_API_URL=http://localhost:5001 npm run build
+npm run preview -- --host localhost --port 5173 --strictPort
 ```
 
----
+### Signed-in development
 
-## 🤝 Contributing
-Contributions are welcome! Please feel free to submit a Pull Request.
+Use a newly created database on a PostgreSQL instance you control. Configure `DATABASE_URL` in `backend/.env` with that database's URL. With a fresh database selected, initialize its schema explicitly.
 
+```bash
+cd backend
+npx prisma db push
+```
+
+Restart the API and use the landing page to create an account. The signed-in flow can link a Codeforces handle, build a personal roadmap, and persist feedback. The optional `GROQ_API_KEY` enables generated rationale for signed-in recommendations. The backend build generates Prisma's client and compiles TypeScript. Database setup is a separate command.
+
+## Architecture
+
+```text
+Browser / React
+    ├── Guest /api/demo → Express → recommendation engine → sample catalog
+    └── Account /api     → Express → JWT middleware → Prisma → PostgreSQL
+                                  └── recommendations → same engine
+                                                        ├── Codeforces data
+                                                        └── optional Groq rationale
+```
+
+The public demo uses a dedicated router and an HTTP client without the authenticated client's token interceptor. The Vercel frontend config maps direct visits to `/demo` to the React entry point.
+
+## Test
+
+From the repository root:
+
+```bash
+(cd backend && npm ci && npm run build && npm test -- --runInBand)
+(cd frontend && npm ci && npm test && npm run build)
+```
+
+The tests cover the real guest recommendation engine, both rating changes, a fresh demo's baseline, invalid input, protected API routes, the landing page CTA, direct guest routing, and retry behavior. For a browser check, open [`/demo`](http://localhost:5173/demo) in a signed-out window, try both outcomes with a reset in between, and confirm that `/dashboard`, `/settings`, and `/link-handle` redirect to sign-in.

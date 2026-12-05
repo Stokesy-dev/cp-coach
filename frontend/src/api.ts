@@ -80,3 +80,22 @@ export const roadmapAPI = {
     return response.data;
   }
 };
+
+export type DemoResult = 'pass' | 'fail';
+
+export interface DemoSnapshot {
+  sample: true;
+  baseline: number;
+  targetRating: number;
+  outcome: DemoResult | null;
+  history: { topic: string; attemptedCount: number; solvedCount: number }[];
+  recommendation: { title: string; topic: string; rating: number; rationale: string };
+}
+
+const guestApi = axios.create({ baseURL: API_URL, timeout: 8000 });
+export const demoAPI = {
+  load: async (signal: AbortSignal) =>
+    (await guestApi.get<DemoSnapshot>('/api/demo', { signal })).data,
+  feedback: async (result: DemoResult, signal: AbortSignal) =>
+    (await guestApi.post<DemoSnapshot>('/api/demo/feedback', { result }, { signal })).data,
+};

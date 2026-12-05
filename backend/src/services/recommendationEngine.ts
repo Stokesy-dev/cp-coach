@@ -1,5 +1,5 @@
-import { RoadmapProgress } from '@prisma/client';
-import { CFProblem } from './codeforces';
+import type { RoadmapProgress } from '@prisma/client';
+import type { CFProblem } from './codeforces';
 import { topicToTags, RoadmapTopic } from '../config/roadmap';
 import { getRatingBands } from './rating';
 import { calculateWeaknessScore } from './weakness';
@@ -15,7 +15,7 @@ export interface RecommendationResult {
 }
 
 export async function generateTargetRecommendation(
-  progress: RoadmapProgress[],
+  progress: Pick<RoadmapProgress, 'topic' | 'targetRating' | 'attemptedCount' | 'solvedCount'>[],
   allProblems: CFProblem[],
   solvedProblemIds: Set<string>,
   generateRationale: (topic: string, targetRating: number, problemName: string, problemRating?: number) => Promise<string>
