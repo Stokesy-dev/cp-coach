@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import { Target, Mail, Lock, User as UserIcon, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 
 export default function Login() {
   const { user, login, register } = useAuth();
 
-  if (user) {
-    return <Navigate to="/dashboard" replace />;
-  }
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,8 +31,12 @@ export default function Login() {
     }
   };
 
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#0d1117] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-[#0d1117] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background decorations */}
       <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -55,6 +56,12 @@ export default function Login() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10">
+        <Link
+          to="/demo"
+          className="mb-4 block w-full rounded-xl border border-blue-500/40 bg-blue-500/15 px-4 py-3 text-center font-semibold text-blue-200 hover:bg-blue-500/25"
+        >
+          Try Demo
+        </Link>
         <div className="bg-[#161b22] py-8 px-4 shadow-2xl sm:rounded-2xl sm:px-10 border border-gray-800 backdrop-blur-xl">
           <form className="space-y-6" onSubmit={handleSubmit}>
             {!isLogin && (
