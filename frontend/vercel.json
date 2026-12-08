@@ -1,5 +1,8 @@
 {
   "rewrites": [
-    { "source": "/demo", "destination": "/index.html" }
+    { "source": "/demo", "destination": "/index.html" },
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/link-handle", "destination": "/index.html" },
+    { "source": "/settings", "destination": "/index.html" }
   ]
 }
