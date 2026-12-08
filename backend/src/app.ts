@@ -6,9 +6,10 @@ import apiRoutes from './routes/api';
 import demoRoutes from './routes/demo';
 
 const app = express();
+export const frontendOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin: frontendOrigin,
   credentials: true
 }));
 

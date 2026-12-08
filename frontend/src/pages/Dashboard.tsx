@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { roadmapAPI } from '../api';
 import type { Recommendation } from '../api';
 import { useNavigate } from 'react-router-dom';
 import { LogOut, Settings as SettingsIcon, BrainCircuit, ExternalLink, Check, X, Loader2, AlertCircle } from 'lucide-react';
+import { subscribeToRoadmap } from '../roadmapLive';
+import type { RoadmapConnection } from '../roadmapLive';
 
 interface RoadmapItem {
   topic: string;
@@ -26,22 +28,31 @@ export default function Dashboard() {
   
   // C-3: Error state for user-visible error messages
   const [error, setError] = useState<string | null>(null);
+  const [liveConnection, setLiveConnection] = useState<RoadmapConnection>('connecting');
+  const latestRoadmapRequest = useRef(0);
 
-  const fetchRoadmap = async () => {
+  const fetchRoadmap = useCallback(async () => {
+    const request = ++latestRoadmapRequest.current;
     try {
       const data = await roadmapAPI.getRoadmap();
-      setRoadmap(data);
+      if (request === latestRoadmapRequest.current) setRoadmap(data);
     } catch (err: any) {
+      if (request !== latestRoadmapRequest.current) return;
       console.error(err);
       setError(err.response?.data?.error || 'Failed to load roadmap data.');
     } finally {
-      setLoadingRoadmap(false);
+      if (request === latestRoadmapRequest.current) setLoadingRoadmap(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchRoadmap();
-  }, []);
+    void fetchRoadmap();
+    const unsubscribe = subscribeToRoadmap(() => void fetchRoadmap(), setLiveConnection);
+    return () => {
+      latestRoadmapRequest.current++;
+      unsubscribe();
+    };
+  }, [fetchRoadmap]);
 
   const handleGetRecommendation = async () => {
     setLoadingRec(true);
@@ -90,6 +101,10 @@ export default function Dashboard() {
           <div>
             <h1 className="text-xl font-bold text-white">{user?.username}</h1>
             <p className="text-slate-400 text-sm">Codeforces: {user?.codeforcesHandle}</p>
+            <p role="status" className={`text-sm ${liveConnection === 'connected' ? 'text-emerald-300' : 'text-slate-400'}`}>
+              {liveConnection === 'connected' ? 'Live sync connected' :
+                liveConnection === 'connecting' ? 'Connecting live sync…' : 'Live sync offline'}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-3">

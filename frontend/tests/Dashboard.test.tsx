@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../src/contexts/AuthContext';
 import Dashboard from '../src/pages/Dashboard';
+import { subscribeToRoadmap } from '../src/roadmapLive';
+
+vi.mock('../src/roadmapLive', () => ({
+  subscribeToRoadmap: vi.fn(() => () => {}),
+}));
 
 vi.mock('../src/api', () => ({
   authAPI: {
@@ -58,5 +63,29 @@ describe('Dashboard component', () => {
     await waitFor(() => {
       expect(roadmapAPI.submitFeedback).toHaveBeenCalledWith('Graphs', 'pass', '123A');
     });
+  });
+
+  it('refreshes the target rating when another tab updates the roadmap', async () => {
+    const { roadmapAPI } = await import('../src/api');
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <Dashboard />
+        </MemoryRouter>
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText(/Target: 1200/)).toBeInTheDocument();
+    const [onUpdate, onConnection] = vi.mocked(subscribeToRoadmap).mock.calls[0]!;
+    vi.mocked(roadmapAPI.getRoadmap).mockResolvedValueOnce([
+      { topic: 'Graphs', attemptedCount: 11, solvedCount: 3, targetRating: 1300, weaknessScore: 1.4 }
+    ]);
+    act(() => {
+      onConnection('connected');
+      onUpdate();
+    });
+
+    expect(screen.getByText('Live sync connected')).toBeInTheDocument();
+    expect(await screen.findByText(/Target: 1300/)).toBeInTheDocument();
   });
 });
