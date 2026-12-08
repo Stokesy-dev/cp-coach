@@ -45,6 +45,12 @@ npx prisma db push
 
 Restart the API and use the landing page to create an account. The signed-in flow can link a Codeforces handle, build a personal roadmap, and persist feedback. The optional `GROQ_API_KEY` enables generated rationale for signed-in recommendations. The backend build generates Prisma's client and compiles TypeScript. Database setup is a separate command.
 
+### Live roadmap in the signed-in dashboard
+
+Open the dashboard in two tabs for the same account and wait for **Live sync connected** in both. In one tab, request a recommendation and mark it solved or failed. Both tabs show the updated topic rating and counts.
+
+The dashboard opens a WebSocket at `/api/roadmap/live` on the Express server and authenticates with the account JWT in its first message. Feedback and handle changes still go through the HTTP API. After saving a change, the server notifies that account's connected tabs, which reload the latest roadmap. Reconnecting also reloads the roadmap to recover missed events. For hosted use, set `FRONTEND_URL` to the dashboard's exact origin and route WebSocket upgrades to the same backend as the HTTP API. Connections are tracked in memory on a single backend instance.
+
 ## Architecture
 
 ```text

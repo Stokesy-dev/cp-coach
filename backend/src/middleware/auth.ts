@@ -1,8 +1,30 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
+export interface Session {
+  id: string;
+  email: string;
+  exp: number;
+}
+
 export interface AuthRequest extends Request {
-  user?: { id: string; email: string };
+  user?: Session;
+}
+
+export function verifySession(token: string): Session | null {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return null;
+
+  try {
+    const claims = jwt.verify(token, secret, { algorithms: ['HS256'] });
+    if (typeof claims !== 'string' && typeof claims.id === 'string' &&
+        typeof claims.email === 'string' && typeof claims.exp === 'number') {
+      return { id: claims.id, email: claims.email, exp: claims.exp };
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
@@ -13,16 +35,13 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
     return res.status(401).json({ error: 'Unauthorized: No token provided' });
   }
 
-  try {
-    // C-2: Use the same validated JWT_SECRET (crash-on-missing is enforced in auth routes startup)
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      return res.status(500).json({ error: 'Server configuration error' });
-    }
-    const decoded = jwt.verify(token, secret);
-    req.user = decoded as { id: string; email: string };
-    next();
-  } catch (error) {
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({ error: 'Server configuration error' });
+  }
+  const session = verifySession(token);
+  if (!session) {
     return res.status(401).json({ error: 'Unauthorized: Invalid token' });
   }
+  req.user = session;
+  next();
 }

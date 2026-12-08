@@ -7,6 +7,7 @@ import { calculateInitialTargetRating, adjustTargetRating } from '../services/ra
 import { calculateWeaknessScore } from '../services/weakness';
 import { generateRecommendationRationale } from '../services/llm';
 import { generateTargetRecommendation } from '../services/recommendationEngine';
+import { publishRoadmapUpdate } from '../services/roadmapSocket';
 
 const router = Router();
 
@@ -97,6 +98,7 @@ router.post('/handle', async (req: AuthRequest, res: Response, next) => {
       }
     }
 
+    publishRoadmapUpdate(req.user!.id);
     res.json({ message: 'Handle linked and progress initialized/synced' });
   } catch (error) {
     next(error);
@@ -198,6 +200,7 @@ router.post('/feedback', async (req: AuthRequest, res: Response, next) => {
       }
     });
 
+    publishRoadmapUpdate(req.user!.id);
     res.json({ message: 'Feedback recorded', newTargetRating });
   } catch (error) {
     next(error);
