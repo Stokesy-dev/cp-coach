@@ -14,6 +14,7 @@ model User {
   username         String
   avatarUrl        String?
   codeforcesHandle String?
+  progressSyncedAt DateTime?
   createdAt        DateTime          @default(now())
   roadmapProgress  RoadmapProgress[]
 }
@@ -27,6 +28,19 @@ model RoadmapProgress {
   attemptedCount Int      @default(0)
   targetRating   Int
   updatedAt      DateTime @updatedAt
+  feedback       PracticeFeedback[]
 
   @@unique([userId, topic])
+}
+
+model PracticeFeedback {
+  progressId String
+  progress   RoadmapProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+  handle     String
+  problemId  String
+  result     String
+  assistance String?
+  createdAt  DateTime @default(now())
+
+  @@id([progressId, handle, problemId])
 }

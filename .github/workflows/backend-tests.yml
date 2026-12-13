@@ -9,6 +9,22 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: cpcoach
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: cpcoach_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cpcoach -d cpcoach_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    env:
+      TEST_PROGRESS_DATABASE_URL: postgresql://cpcoach:test-only@127.0.0.1:5432/cpcoach_test
     defaults:
       run:
         working-directory: ./backend
@@ -22,7 +38,9 @@ jobs:
           cache-dependency-path: ./backend/package-lock.json
       - name: Install Dependencies
         run: npm ci
-      - name: Generate Prisma Client
-        run: npx prisma generate
+      - name: Build backend and generate Prisma Client
+        run: npm run build
+      - name: Initialize disposable test database
+        run: DATABASE_URL="$TEST_PROGRESS_DATABASE_URL" npx prisma db push --skip-generate
       - name: Run Tests
         run: npm test

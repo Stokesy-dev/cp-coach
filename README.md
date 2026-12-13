@@ -45,9 +45,13 @@ npx prisma db push
 
 Restart the API and use the landing page to create an account. The signed-in flow can link a Codeforces handle, build a personal roadmap, and persist feedback. The optional `GROQ_API_KEY` enables generated rationale for signed-in recommendations. The backend build generates Prisma's client and compiles TypeScript. Database setup is a separate command.
 
+### Upgrade an existing development database
+
+The progress update adds a nullable sync timestamp and a feedback table. Review and apply the additive Prisma schema to your configured database before starting the new backend. Refresh Codeforces from the dashboard to rebuild historical counts for existing accounts. Deploy the frontend and backend together so feedback includes the linked Codeforces handle. Existing ratings stay in place on same-handle refreshes. Linking a different handle initializes the roadmap targets from that handle’s history.
+
 ### Live roadmap in the signed-in dashboard
 
-Open the dashboard in two tabs for the same account and wait for **Live sync connected** in both. In one tab, request a recommendation and mark it solved or failed. Both tabs show the updated topic rating and counts.
+Open the dashboard in two tabs for the same account and wait for **Live sync connected** in both. In one tab, request a recommendation and mark it solved or failed. Both tabs show the updated topic rating. Use **Refresh Codeforces** to update verified counts. Each accepted problem counts once, even if it has multiple accepted submissions. Feedback adjusts the target once per problem and topic for the linked handle. Assistance is optional and reported by the learner.
 
 The dashboard opens a WebSocket at `/api/roadmap/live` on the Express server and authenticates with the account JWT in its first message. Feedback and handle changes still go through the HTTP API. After saving a change, the server notifies that account's connected tabs, which reload the latest roadmap. Reconnecting also reloads the roadmap to recover missed events. For hosted use, set `FRONTEND_URL` to the dashboard's exact origin and route WebSocket upgrades to the same backend as the HTTP API. Connections are tracked in memory on a single backend instance.
 
