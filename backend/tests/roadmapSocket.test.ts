@@ -6,16 +6,9 @@ import { WebSocket, type WebSocketServer } from 'ws';
 
 process.env.JWT_SECRET = 'roadmap-socket-test-secret';
 
-jest.mock('../src/lib/prisma', () => ({
-  __esModule: true,
-  default: {
-    roadmapProgress: {
-      findUnique: jest.fn(async () => ({
-        id: 'progress-1', targetRating: 1200, attemptedCount: 8, solvedCount: 2
-      })),
-      update: jest.fn(async () => ({})),
-    },
-  },
+jest.mock('../src/services/progress', () => ({
+  recordFeedback: jest.fn(async () => ({ recorded: true, newTargetRating: 1300 })),
+  syncProgress: jest.fn(),
 }));
 
 const { default: app, frontendOrigin } = require('../src/app') as typeof import('../src/app');

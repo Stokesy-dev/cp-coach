@@ -36,25 +36,26 @@ const SUBMISSIONS_CACHE_TTL_MS = 1 * 60 * 1000;    // 1 minute
 let problemsCache: CacheEntry<CFProblem[]> | null = null;
 const submissionsCacheMap = new Map<string, CacheEntry<CFSubmission[]>>();
 
-export async function fetchUserSubmissions(handle: string): Promise<CFSubmission[]> {
+export async function fetchUserSubmissions(handle: string, { fresh = false } = {}): Promise<CFSubmission[]> {
   const now = Date.now();
   const normalizedHandle = handle.toLowerCase().trim();
   const cached = submissionsCacheMap.get(normalizedHandle);
 
-  if (cached && now - cached.timestamp < SUBMISSIONS_CACHE_TTL_MS) {
+  if (!fresh && cached && now - cached.timestamp < SUBMISSIONS_CACHE_TTL_MS) {
     return cached.data;
   }
 
   try {
     const response = await axios.get(`${CF_API_BASE}/user.status`, {
-      params: { handle }
+      params: { handle },
+      timeout: 10_000
     });
     if (response.data.status === 'OK') {
       const submissions = response.data.result;
-      submissionsCacheMap.set(normalizedHandle, {
-        data: submissions,
-        timestamp: now
-      });
+      if (!Array.isArray(submissions)) throw new Error('Invalid submission history');
+      if ((submissionsCacheMap.get(normalizedHandle)?.timestamp ?? -1) <= now) {
+        submissionsCacheMap.set(normalizedHandle, { data: submissions, timestamp: now });
+      }
       return submissions;
     }
     throw new Error(response.data.comment || 'Failed to fetch user submissions');

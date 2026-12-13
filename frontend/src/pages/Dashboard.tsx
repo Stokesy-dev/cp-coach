@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { roadmapAPI } from '../api';
-import type { Recommendation } from '../api';
+import type { Assistance, Recommendation } from '../api';
 import { useNavigate } from 'react-router-dom';
 import { LogOut, Settings as SettingsIcon, BrainCircuit, ExternalLink, Check, X, Loader2, AlertCircle } from 'lucide-react';
 import { subscribeToRoadmap } from '../roadmapLive';
@@ -19,6 +19,9 @@ export default function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [roadmap, setRoadmap] = useState<RoadmapItem[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [syncedAt, setSyncedAt] = useState<string | null>(null);
+  const [assistance, setAssistance] = useState<Assistance | ''>('');
   const [loadingRoadmap, setLoadingRoadmap] = useState(true);
   
   // L-4: Properly typed recommendation state
@@ -59,6 +62,7 @@ export default function Dashboard() {
     setError(null);
     try {
       const data = await roadmapAPI.getRecommendation();
+      setAssistance('');
       setRecommendation(data);
     } catch (err: any) {
       console.error(err);
@@ -73,7 +77,10 @@ export default function Dashboard() {
     setSubmittingFeedback(true);
     setError(null);
     try {
-      await roadmapAPI.submitFeedback(recommendation.topic, result, recommendation.problemId);
+      await roadmapAPI.submitFeedback(recommendation.topic, result, recommendation.problemId, {
+        handle: recommendation.codeforcesHandle ?? user?.codeforcesHandle ?? undefined,
+        assistance: result === 'pass' ? assistance || undefined : undefined,
+      });
       setRecommendation(null);
       await fetchRoadmap();
     } catch (err: any) {
@@ -85,6 +92,21 @@ export default function Dashboard() {
     }
   };
 
+  async function refreshCodeforces() {
+    setSyncing(true);
+    setError(null);
+    try {
+      const sync = await roadmapAPI.sync();
+      setSyncedAt(sync.syncedAt);
+      await fetchRoadmap();
+    } catch {
+      setError('Could not refresh Codeforces history. Your last saved roadmap is still available.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const lastSync = syncedAt ?? user?.progressSyncedAt;
   const maxScore = Math.max(...roadmap.map(r => r.weaknessScore), 1);
 
   return (
@@ -101,13 +123,17 @@ export default function Dashboard() {
           <div>
             <h1 className="text-xl font-bold text-white">{user?.username}</h1>
             <p className="text-slate-400 text-sm">Codeforces: {user?.codeforcesHandle}</p>
+            {lastSync && <p className="text-slate-400 text-sm">Codeforces synced {new Date(lastSync).toLocaleString()}</p>}
             <p role="status" className={`text-sm ${liveConnection === 'connected' ? 'text-emerald-300' : 'text-slate-400'}`}>
               {liveConnection === 'connected' ? 'Live sync connected' :
                 liveConnection === 'connecting' ? 'Connecting live sync…' : 'Live sync offline'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={refreshCodeforces} disabled={syncing || !user?.codeforcesHandle} className="glass-button-secondary disabled:opacity-50">
+            {syncing ? 'Refreshing…' : 'Refresh Codeforces'}
+          </button>
           <button onClick={() => navigate('/settings')} className="glass-button-secondary flex items-center gap-2">
             <SettingsIcon className="w-4 h-4" /> Settings
           </button>
@@ -221,7 +247,15 @@ export default function Dashboard() {
                 </div>
 
                 <div className="space-y-3">
-                  <p className="text-sm text-center text-slate-400">Did you solve it?</p>
+                  <p className="text-sm text-center text-slate-400">Did you solve it? Feedback adjusts difficulty. Codeforces sync updates verified solves.</p>
+                  <label className="block text-sm text-slate-300">
+                    Help used (optional)
+                    <select value={assistance} onChange={event => setAssistance(event.target.value as Assistance | '')} className="ml-2 rounded bg-slate-800 px-2 py-1">
+                      <option value="">Unspecified</option>
+                      <option value="assisted">Used help</option>
+                      <option value="independent">Solved independently</option>
+                    </select>
+                  </label>
                   <div className="grid grid-cols-2 gap-4">
                     <button 
                       onClick={() => handleFeedback('pass')}

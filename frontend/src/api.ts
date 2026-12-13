@@ -57,6 +57,7 @@ export const userAPI = {
 };
 
 export interface Recommendation {
+  codeforcesHandle?: string;
   title: string;
   url: string;
   rating?: number;
@@ -66,7 +67,12 @@ export interface Recommendation {
   problemId: string;
 }
 
+export type Assistance = 'assisted' | 'independent';
+
 export const roadmapAPI = {
+  sync: async (): Promise<{ syncedAt: string | null }> => {
+    return (await api.post('/api/sync')).data;
+  },
   getRoadmap: async () => {
     const response = await api.get('/api/roadmap');
     return response.data;
@@ -75,8 +81,8 @@ export const roadmapAPI = {
     const response = await api.post('/api/recommend');
     return response.data;
   },
-  submitFeedback: async (topic: string, result: 'pass' | 'fail', problemId: string) => {
-    const response = await api.post('/api/feedback', { topic, result, problemId });
+  submitFeedback: async (topic: string, result: 'pass' | 'fail', problemId: string, options?: { assistance?: Assistance; handle?: string }) => {
+    const response = await api.post('/api/feedback', { topic, result, problemId, ...options });
     return response.data;
   }
 };

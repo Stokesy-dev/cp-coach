@@ -6,6 +6,7 @@ interface User {
   email: string;
   username: string;
   avatarUrl?: string;
+  progressSyncedAt?: string | null;
   codeforcesHandle?: string | null;
 }
 
