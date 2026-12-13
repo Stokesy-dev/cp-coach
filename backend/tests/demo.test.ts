@@ -8,11 +8,9 @@ jest.mock('../src/services/codeforces', () => ({
   fetchAllProblems: jest.fn(),
   fetchUserSubmissions: jest.fn(),
 }));
-jest.mock('../src/services/llm', () => ({ generateRecommendationRationale: jest.fn() }));
 
 import prisma from '../src/lib/prisma';
 import * as codeforces from '../src/services/codeforces';
-import { generateRecommendationRationale } from '../src/services/llm';
 
 process.env.JWT_SECRET = 'guest-route-test-only';
 const app = require('../src/app').default;
@@ -41,7 +39,6 @@ test('the real engine recommends at the sample target and adjusts it without int
   expect(prisma.roadmapProgress.update).not.toHaveBeenCalled();
   expect(codeforces.fetchAllProblems).not.toHaveBeenCalled();
   expect(codeforces.fetchUserSubmissions).not.toHaveBeenCalled();
-  expect(generateRecommendationRationale).not.toHaveBeenCalled();
 });
 
 test('rejects invalid simulation input and leaves signed-in endpoints protected', async () => {

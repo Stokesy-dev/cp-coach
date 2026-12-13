@@ -1,41 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
-import { roadmapTopics, topicToTags } from '../config/roadmap';
+import { summarizePracticeHistory } from './practiceHistory';
 import type { CFSubmission } from './codeforces';
-import { adjustTargetRating, calculateInitialTargetRating } from './rating';
+import { adjustTargetRating } from './rating';
 
-type Problem = CFSubmission['problem'];
 export type Assistance = 'assisted' | 'independent';
-
-function summarize(submissions: CFSubmission[]) {
-  const byProblem = new Map<string, { problem: Problem; solved: boolean }>();
-  const submissionIds = new Set<number>();
-  for (const { id, problem, verdict } of submissions) {
-    if (!verdict || verdict === 'TESTING' || verdict === 'SKIPPED' ||
-        !problem.contestId || !problem.index || submissionIds.has(id)) continue;
-    submissionIds.add(id);
-    const key = `${problem.contestId}${problem.index}`;
-    const previous = byProblem.get(key);
-    if (!previous || (verdict === 'OK' && !previous.solved)) {
-      byProblem.set(key, { problem, solved: verdict === 'OK' });
-    }
-  }
-  const problems = [...byProblem.values()];
-  const solvedRatings = problems.flatMap(({ problem, solved }) =>
-    solved && problem.rating != null ? [problem.rating] : []);
-  return roadmapTopics.map(topic => {
-    const attempted = problems.filter(({ problem }) =>
-      problem.tags?.some(tag => topicToTags[topic].includes(tag)));
-    const solved = attempted.filter(problem => problem.solved);
-    const ratings = solved.flatMap(({ problem }) => problem.rating == null ? [] : [problem.rating]);
-    return {
-      topic,
-      attemptedCount: attempted.length,
-      solvedCount: solved.length,
-      targetRating: calculateInitialTargetRating(ratings, solvedRatings),
-    };
-  });
-}
 
 // Sync and feedback take the same account lock before touching progress rows.
 async function lockAccount(tx: Prisma.TransactionClient, userId: string) {
@@ -46,7 +15,7 @@ async function lockAccount(tx: Prisma.TransactionClient, userId: string) {
 
 export function syncProgress(userId: string, handle: string, submissions: CFSubmission[],
                              startedAt: Date, refreshOnly = false) {
-  const summary = summarize(submissions);
+  const { progress: summary } = summarizePracticeHistory(submissions);
   return prisma.$transaction(async tx => {
     const account = await lockAccount(tx, userId);
     if (!account) return null;
