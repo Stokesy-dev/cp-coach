@@ -1,6 +1,21 @@
 import axios from 'axios';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const CF_API_BASE = 'https://codeforces.com/api';
+
+// Shared by both endpoints so a cold catalog and a history fetch respect Codeforces' request interval.
+let previousSlot = Promise.resolve();
+let nextRequestAt = 0;
+
+function requestCodeforces(method: string, params?: Record<string, string>) {
+  const slot = previousSlot.then(async () => {
+    const wait = nextRequestAt - performance.now();
+    if (wait > 0) await delay(Math.ceil(wait));
+    nextRequestAt = performance.now() + 2000;
+  });
+  previousSlot = slot;
+  return slot.then(() => axios.get(`${CF_API_BASE}/${method}`, { params, timeout: 10_000 }));
+}
 
 export interface CFSubmission {
   id: number;
@@ -34,6 +49,8 @@ const PROBLEMS_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const SUBMISSIONS_CACHE_TTL_MS = 1 * 60 * 1000;    // 1 minute
 
 let problemsCache: CacheEntry<CFProblem[]> | null = null;
+let pendingProblems: Promise<CFProblem[]> | undefined;
+const pendingSubmissions = new Map<string, Promise<CFSubmission[]>>();
 const submissionsCacheMap = new Map<string, CacheEntry<CFSubmission[]>>();
 
 export async function fetchUserSubmissions(handle: string, { fresh = false } = {}): Promise<CFSubmission[]> {
@@ -45,20 +62,27 @@ export async function fetchUserSubmissions(handle: string, { fresh = false } = {
     return cached.data;
   }
 
+  if (fresh) return loadSubmissions(handle, normalizedHandle, now);
+  const pending = pendingSubmissions.get(normalizedHandle);
+  if (pending) return pending;
+  const load = loadSubmissions(handle, normalizedHandle, now)
+    .finally(() => pendingSubmissions.delete(normalizedHandle));
+  pendingSubmissions.set(normalizedHandle, load);
+  return load;
+}
+
+async function loadSubmissions(handle: string, normalizedHandle: string, startedAt: number): Promise<CFSubmission[]> {
   try {
-    const response = await axios.get(`${CF_API_BASE}/user.status`, {
-      params: { handle },
-      timeout: 10_000
-    });
-    if (response.data.status === 'OK') {
-      const submissions = response.data.result;
-      if (!Array.isArray(submissions)) throw new Error('Invalid submission history');
-      if ((submissionsCacheMap.get(normalizedHandle)?.timestamp ?? -1) <= now) {
-        submissionsCacheMap.set(normalizedHandle, { data: submissions, timestamp: now });
-      }
-      return submissions;
+    const response = await requestCodeforces('user.status', { handle });
+    if (response.data.status !== 'OK') {
+      throw new Error(response.data.comment || 'Failed to fetch user submissions');
     }
-    throw new Error(response.data.comment || 'Failed to fetch user submissions');
+    const submissions = response.data.result;
+    if (!Array.isArray(submissions)) throw new Error('Invalid submission history');
+    if ((submissionsCacheMap.get(normalizedHandle)?.timestamp ?? -1) <= startedAt) {
+      submissionsCacheMap.set(normalizedHandle, { data: submissions, timestamp: startedAt });
+    }
+    return submissions;
   } catch (error: any) {
     throw new Error(`Codeforces API Error: ${error.message}`);
   }
@@ -79,19 +103,21 @@ export async function fetchAllProblems(): Promise<CFProblem[]> {
     return problemsCache.data;
   }
 
+  pendingProblems ??= loadProblems().finally(() => { pendingProblems = undefined; });
+  return pendingProblems;
+}
+
+async function loadProblems(): Promise<CFProblem[]> {
   try {
-    const response = await axios.get(`${CF_API_BASE}/problemset.problems`);
-    if (response.data.status === 'OK') {
-      const problems = response.data.result.problems;
-      problemsCache = {
-        data: problems,
-        timestamp: now
-      };
-      return problems;
+    const response = await requestCodeforces('problemset.problems');
+    if (response.data.status !== 'OK') {
+      throw new Error(response.data.comment || 'Failed to fetch problems');
     }
-    throw new Error(response.data.comment || 'Failed to fetch problems');
+    const problems = response.data.result?.problems;
+    if (!Array.isArray(problems)) throw new Error('Invalid problem catalog');
+    problemsCache = { data: problems, timestamp: Date.now() };
+    return problems;
   } catch (error: any) {
     throw new Error(`Codeforces API Error: ${error.message}`);
   }
 }
-

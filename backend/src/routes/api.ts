@@ -5,7 +5,7 @@ import { fetchUserSubmissions, fetchAllProblems } from '../services/codeforces';
 import { roadmapTopics } from '../config/roadmap';
 import { recordFeedback, syncProgress } from '../services/progress';
 import { calculateWeaknessScore } from '../services/weakness';
-import { generateRecommendationRationale } from '../services/llm';
+import { summarizePracticeHistory } from '../services/practiceHistory';
 import { generateTargetRecommendation } from '../services/recommendationEngine';
 import { publishRoadmapUpdate } from '../services/roadmapSocket';
 
@@ -94,22 +94,22 @@ router.post('/recommend', async (req: AuthRequest, res: Response, next) => {
       return;
     }
 
-    // Fetch all external data
-    const problems = await fetchAllProblems();
-    const submissions = await fetchUserSubmissions(user.codeforcesHandle);
-    
-    // Compute solved problem IDs
-    const solvedProbIds = new Set(
-      submissions.filter(s => s.verdict === 'OK').map(s => `${s.problem.contestId}${s.problem.index}`)
-    );
-
-    // Call the pure Recommendation Engine
-    const recommendation = await generateTargetRecommendation(
-      progress,
-      problems,
-      solvedProbIds,
-      generateRecommendationRationale
-    );
+    const [problems, submissions, feedback] = await Promise.all([
+      fetchAllProblems(),
+      fetchUserSubmissions(user.codeforcesHandle),
+      prisma.practiceFeedback.findMany({
+        where: { progress: { userId: user.id }, handle: user.codeforcesHandle.toLowerCase() },
+        select: { problemId: true },
+      }),
+    ]);
+    const verified = summarizePracticeHistory(submissions);
+    const targets = new Map(progress.map(row => [row.topic, row.targetRating]));
+    const profile = verified.progress.map(row => ({
+      ...row,
+      targetRating: targets.get(row.topic) ?? row.targetRating,
+    }));
+    const previouslyRated = new Set(feedback.map(row => row.problemId));
+    const recommendation = generateTargetRecommendation(profile, problems, verified.solvedProblemIds, previouslyRated);
 
     if (!recommendation) {
       res.status(404).json({ error: 'No recommended problems found for this topic' });

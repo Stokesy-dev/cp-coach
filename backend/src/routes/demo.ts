@@ -19,7 +19,7 @@ const catalog: CFProblem[] = [
 ];
 const solvedProblemIds = new Set(['1D']);
 
-async function buildDemo(result?: 'pass' | 'fail') {
+function buildDemo(result?: 'pass' | 'fail') {
   const targetRating = result ? adjustTargetRating(initialTarget, result) : initialTarget;
   const progress = history.map(row => row.topic === 'Dynamic Programming' && result ? {
     ...row,
@@ -27,11 +27,7 @@ async function buildDemo(result?: 'pass' | 'fail') {
     attemptedCount: row.attemptedCount + 1,
     solvedCount: row.solvedCount + (result === 'pass' ? 1 : 0),
   } : row);
-  const selected = await generateTargetRecommendation(
-    progress, catalog, solvedProblemIds,
-    async (topic, rating) =>
-      `${topic} has the most room for improvement in this sample history. This problem matches the ${rating} target.`,
-  );
+  const selected = generateTargetRecommendation(progress, catalog, solvedProblemIds);
   if (!selected) throw new Error('The sample catalog has no matching problem');
 
   const { title, topic, rating } = selected;
@@ -45,17 +41,17 @@ async function buildDemo(result?: 'pass' | 'fail') {
   };
 }
 
-router.get('/', async (_req, res) => {
-  res.json(await buildDemo());
+router.get('/', (_req, res) => {
+  res.json(buildDemo());
 });
 
-router.post('/feedback', async (req, res) => {
+router.post('/feedback', (req, res) => {
   const result = req.body?.result;
   if (result !== 'pass' && result !== 'fail') {
     res.status(400).json({ error: 'Result must be pass or fail.' });
     return;
   }
-  res.json(await buildDemo(result));
+  res.json(buildDemo(result));
 });
 
 export default router;

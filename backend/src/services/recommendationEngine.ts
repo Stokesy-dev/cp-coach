@@ -1,8 +1,16 @@
 import type { RoadmapProgress } from '@prisma/client';
 import type { CFProblem } from './codeforces';
-import { topicToTags, RoadmapTopic } from '../config/roadmap';
-import { getRatingBands } from './rating';
-import { calculateWeaknessScore } from './weakness';
+import { roadmapTopics, topicToTags, type RoadmapTopic } from '../config/roadmap';
+
+type TopicProgress = Pick<RoadmapProgress, 'topic' | 'targetRating' | 'attemptedCount' | 'solvedCount'>;
+type Candidate = {
+  problem: CFProblem;
+  contestId: number;
+  topic: TopicProgress;
+  gap: number;
+  score: number;
+  hasFeedback: boolean;
+};
 
 export interface RecommendationResult {
   title: string;
@@ -14,73 +22,92 @@ export interface RecommendationResult {
   problemId: string;
 }
 
-export async function generateTargetRecommendation(
-  progress: Pick<RoadmapProgress, 'topic' | 'targetRating' | 'attemptedCount' | 'solvedCount'>[],
-  allProblems: CFProblem[],
-  solvedProblemIds: Set<string>,
-  generateRationale: (topic: string, targetRating: number, problemName: string, problemRating?: number) => Promise<string>
-): Promise<RecommendationResult | null> {
-  if (progress.length === 0) {
-    return null;
+function preferred(candidate: Candidate, current: Candidate): boolean {
+  if (candidate.hasFeedback !== current.hasFeedback) return !candidate.hasFeedback;
+  if (candidate.score !== current.score) return candidate.score > current.score;
+  if (candidate.gap !== current.gap) return candidate.gap < current.gap;
+  const rating = candidate.problem.rating ?? Infinity;
+  const currentRating = current.problem.rating ?? Infinity;
+  if (rating !== currentRating) return rating < currentRating;
+  if (candidate.contestId !== current.contestId) {
+    return candidate.contestId > current.contestId;
   }
+  if (candidate.problem.index !== current.problem.index) {
+    return candidate.problem.index < current.problem.index;
+  }
+  return candidate.topic.topic < current.topic.topic;
+}
 
-  // 1. Calculate Weakness Scores and find the weakest topic
-  const progressWithWeakness = progress.map(p => ({
-    ...p,
-    weaknessScore: calculateWeaknessScore(p.attemptedCount, p.solvedCount)
-  }));
+function explain({ problem, topic, gap }: Candidate): string {
+  const history = topic.attemptedCount === 0
+    ? `You have no verified attempts in ${topic.topic} yet.`
+    : `You’ve solved ${topic.solvedCount} of ${topic.attemptedCount} attempted problems in ${topic.topic}.`;
+  if (problem.rating === undefined) {
+    return `${history} The available problems are unrated, so this pick gives you practice in that topic.`;
+  }
+  const fit = gap === 0
+    ? `It matches your ${topic.targetRating} target.`
+    : `It’s rated ${problem.rating}, ${gap} points ${problem.rating < topic.targetRating ? 'below' : 'above'} your ${topic.targetRating} target.`;
+  return `${history} ${fit}`;
+}
 
-  progressWithWeakness.sort((a, b) => b.weaknessScore - a.weaknessScore);
-  const weakestTopic = progressWithWeakness[0];
-
-  // 2. Filter Candidate Problems
-  const topicTags = topicToTags[weakestTopic.topic as RoadmapTopic];
-  if (!topicTags) return null;
-
-  const candidateProblems = allProblems.filter(p => {
-    const probId = `${p.contestId}${p.index}`;
-    if (solvedProblemIds.has(probId)) return false;
-    return p.tags && p.tags.some(tag => topicTags.includes(tag));
-  });
-
-  // 3. Find a problem within the rating bands
-  const bands = getRatingBands(weakestTopic.targetRating);
-  let selectedProblem = null;
-
-  for (const band of bands) {
-    const matched = candidateProblems.filter(p => 
-      p.rating !== undefined && p.rating >= band.min && p.rating <= band.max
-    );
-    if (matched.length > 0) {
-      selectedProblem = matched[Math.floor(Math.random() * matched.length)];
-      break;
+export function generateTargetRecommendation(
+  progress: TopicProgress[],
+  allProblems: CFProblem[],
+  solvedProblemIds: ReadonlySet<string>,
+  feedbackProblemIds: ReadonlySet<string> = new Set(),
+): RecommendationResult | null {
+  const profilesByTag = new Map<string, { topic: TopicProgress; need: number }[]>();
+  for (const topic of progress) {
+    if (!roadmapTopics.includes(topic.topic as RoadmapTopic)) continue;
+    // One prior solve and one prior miss keep small histories close to neutral.
+    const need = (Math.max(0, topic.attemptedCount - topic.solvedCount) + 1) / (topic.attemptedCount + 2);
+    for (const tag of topicToTags[topic.topic as RoadmapTopic]) {
+      const profiles = profilesByTag.get(tag) ?? [];
+      profiles.push({ topic, need });
+      profilesByTag.set(tag, profiles);
     }
   }
 
-  // Fallback: If no problem matches the rating bands, just pick a random unsolved problem for this topic
-  if (!selectedProblem && candidateProblems.length > 0) {
-    selectedProblem = candidateProblems[Math.floor(Math.random() * candidateProblems.length)];
+  let rated: Candidate | undefined;
+  let unrated: Candidate | undefined;
+  for (const problem of allProblems) {
+    const contestId = problem.contestId;
+    if (contestId === undefined || !Number.isSafeInteger(contestId) || contestId < 1 || contestId > 999_999_999 ||
+        !/^[A-Z][A-Za-z0-9]{0,9}$/.test(problem.index)) continue;
+    const problemId = `${contestId}${problem.index}`;
+    if (solvedProblemIds.has(problemId)) continue;
+    if (problem.rating !== undefined && !Number.isFinite(problem.rating)) continue;
+    for (const tag of problem.tags ?? []) {
+      for (const { topic, need } of profilesByTag.get(tag) ?? []) {
+        const gap = problem.rating === undefined ? 0 : Math.abs(problem.rating - topic.targetRating);
+        const candidate: Candidate = {
+          problem,
+          contestId,
+          topic,
+          gap,
+          score: 2 * need - gap / 200,
+          hasFeedback: feedbackProblemIds.has(problemId),
+        };
+        if (problem.rating === undefined) {
+          if (!unrated || preferred(candidate, unrated)) unrated = candidate;
+        } else if (!rated || preferred(candidate, rated)) {
+          rated = candidate;
+        }
+      }
+    }
   }
 
-  if (!selectedProblem) {
-    return null; // No recommended problems found for this topic at all
-  }
-
-  // 4. Generate LLM Rationale
-  const rationale = await generateRationale(
-    weakestTopic.topic,
-    weakestTopic.targetRating,
-    selectedProblem.name,
-    selectedProblem.rating
-  );
-
+  const selection = rated ?? unrated;
+  if (!selection) return null;
+  const { problem, topic, contestId } = selection;
   return {
-    title: selectedProblem.name,
-    url: `https://codeforces.com/contest/${selectedProblem.contestId}/problem/${selectedProblem.index}`,
-    rating: selectedProblem.rating,
-    tags: selectedProblem.tags,
-    topic: weakestTopic.topic,
-    rationale,
-    problemId: `${selectedProblem.contestId}${selectedProblem.index}`
+    title: problem.name,
+    url: `https://codeforces.com/contest/${contestId}/problem/${problem.index}`,
+    rating: problem.rating,
+    tags: problem.tags,
+    topic: topic.topic,
+    rationale: explain(selection),
+    problemId: `${contestId}${problem.index}`,
   };
 }

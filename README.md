@@ -43,7 +43,7 @@ cd backend
 npx prisma db push
 ```
 
-Restart the API and use the landing page to create an account. The signed-in flow can link a Codeforces handle, build a personal roadmap, and persist feedback. The optional `GROQ_API_KEY` enables generated rationale for signed-in recommendations. The backend build generates Prisma's client and compiles TypeScript. Database setup is a separate command.
+Restart the API and use the landing page to create an account. The signed-in flow can link a Codeforces handle, build a personal roadmap, and persist feedback. The backend build generates Prisma's client and compiles TypeScript. Database setup is a separate command.
 
 ### Upgrade an existing development database
 
@@ -63,10 +63,20 @@ Browser / React
     └── Account /api     → Express → JWT middleware → Prisma → PostgreSQL
                                   └── recommendations → same engine
                                                         ├── Codeforces data
-                                                        └── optional Groq rationale
+                                                        └── deterministic rating and topic explanation
 ```
 
 The public demo uses a dedicated router and an HTTP client without the authenticated client's token interceptor. The Vercel frontend config maps direct visits to `/demo` to the React entry point.
+
+## How recommendations are ranked
+
+CPCoach excludes solved problems using the available Codeforces submission snapshot. Candidate topics use verified solve and attempt counts from that same snapshot and retain the learner's saved difficulty target.
+
+For each eligible problem and topic, the score is `2 × (misses + 1) / (attempts + 2) − |rating − target| / 200`. Adding one prior solve and one prior miss keeps small histories from producing extreme scores. A rated problem can win across topics, especially when a weaker topic has a large rating gap. Unrated problems are considered when no rated match is available. Within either group, problems without feedback take priority over problems that already received feedback for the linked handle. Ties favor a smaller gap, a lower rating, then a more recent contest ID. The explanation shows the learner's verified topic history and the problem's distance from the target.
+
+The TypeScript API and guest demo use the same selector and generate explanations locally. Codeforces requests share a two-second start interval inside each backend process. Cached requests skip the queue. Concurrent cache misses for the same catalog or normal history fetch share a request.
+
+For the chronological benchmark, see [the ranking replay](backend/scripts/ranking-replay.md).
 
 ## Test
 

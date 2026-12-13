@@ -6,9 +6,8 @@ jest.mock('../src/services/codeforces', () => ({
   fetchUserSubmissions: jest.fn(),
   fetchAllProblems: jest.fn(),
 }));
-jest.mock('../src/services/llm', () => ({ generateRecommendationRationale: jest.fn() }));
 
-import { fetchUserSubmissions } from '../src/services/codeforces';
+import { fetchAllProblems, fetchUserSubmissions } from '../src/services/codeforces';
 import type { CFSubmission } from '../src/services/codeforces';
 
 const databaseUrl = process.env.TEST_PROGRESS_DATABASE_URL;
@@ -129,6 +128,19 @@ suite('verified roadmap with PostgreSQL', () => {
     }
     await old;
     expect(await progress()).toMatchObject({ codeforcesHandle: 'learner', solvedCount: 1 });
+  });
+
+  test('recommendation uses current verified attempts and the saved rating', async () => {
+    submissions.mockResolvedValueOnce([sample(1, 100, 'WRONG_ANSWER')]);
+    await post('/api/handle', { codeforcesHandle: 'learner' }).expect(200);
+    await post('/api/feedback', { topic, result: 'pass', problemId: '300A', handle: 'learner' }).expect(200);
+    submissions.mockResolvedValueOnce([sample(1, 100, 'WRONG_ANSWER'), sample(2, 100, 'OK')]);
+    jest.mocked(fetchAllProblems).mockResolvedValueOnce([sample(2, 100, 'OK', 1000).problem,
+      sample(3, 200, 'OK', 1000).problem, sample(4, 300, 'OK', 1000).problem]);
+    const response = await post('/api/recommend').expect(200);
+    expect(response.body).toMatchObject({ topic, problemId: '200A', codeforcesHandle: 'learner' });
+    expect(response.body.rationale).toContain('solved 1 of 1');
+    expect(response.body.rationale).toContain('matches your 1000 target');
   });
 
 });
