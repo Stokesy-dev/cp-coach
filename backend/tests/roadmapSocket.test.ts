@@ -67,7 +67,7 @@ it('notifies both tabs of the account that saved feedback and isolates other acc
   const response = await fetch(`http://${host}/api/feedback`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token('alice')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic: 'Graphs', result: 'pass', problemId: '123A' }),
+    body: JSON.stringify({ topic: 'Graphs', result: 'pass', problemId: '123A', handle: 'learner' }),
   });
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ newTargetRating: 1300 });

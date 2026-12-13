@@ -51,8 +51,9 @@ export function syncProgress(userId: string, handle: string, submissions: CFSubm
     const account = await lockAccount(tx, userId);
     if (!account) return null;
     const handleChanged = account.codeforcesHandle?.toLowerCase() !== handle.toLowerCase();
-    if ((refreshOnly && handleChanged) ||
-        (account.progressSyncedAt && account.progressSyncedAt >= startedAt)) {
+    if (handleChanged && (refreshOnly ||
+        (account.progressSyncedAt && account.progressSyncedAt >= startedAt))) return 'handle_changed' as const;
+    if (account.progressSyncedAt && account.progressSyncedAt >= startedAt) {
       return { applied: false, syncedAt: account.progressSyncedAt };
     }
     for (const { topic, targetRating, ...counts } of summary) {
@@ -68,12 +69,12 @@ export function syncProgress(userId: string, handle: string, submissions: CFSubm
 }
 
 export function recordFeedback(userId: string, topic: string, problemId: string,
-                               result: 'pass' | 'fail', assistance?: Assistance, expectedHandle?: string) {
+                               result: 'pass' | 'fail', expectedHandle: string, assistance?: Assistance) {
   return prisma.$transaction(async tx => {
     const account = await lockAccount(tx, userId);
     const handle = account?.codeforcesHandle?.toLowerCase();
     if (!handle) return null;
-    if (expectedHandle && handle !== expectedHandle.toLowerCase()) return 'handle_changed' as const;
+    if (handle !== expectedHandle.toLowerCase()) return 'handle_changed' as const;
     const progress = await tx.roadmapProgress.findUnique({ where: { userId_topic: { userId, topic } } });
     if (!progress) return null;
     const { count } = await tx.practiceFeedback.createMany({

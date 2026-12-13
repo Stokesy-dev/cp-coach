@@ -81,7 +81,7 @@ export const roadmapAPI = {
     const response = await api.post('/api/recommend');
     return response.data;
   },
-  submitFeedback: async (topic: string, result: 'pass' | 'fail', problemId: string, options?: { assistance?: Assistance; handle?: string }) => {
+  submitFeedback: async (topic: string, result: 'pass' | 'fail', problemId: string, options: { assistance?: Assistance; handle: string }) => {
     const response = await api.post('/api/feedback', { topic, result, problemId, ...options });
     return response.data;
   }

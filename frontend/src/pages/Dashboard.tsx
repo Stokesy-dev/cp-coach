@@ -13,6 +13,8 @@ interface RoadmapItem {
   solvedCount: number;
   targetRating: number;
   weaknessScore: number;
+  progressSyncedAt?: string | null;
+  codeforcesHandle?: string | null;
 }
 
 export default function Dashboard() {
@@ -20,7 +22,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [roadmap, setRoadmap] = useState<RoadmapItem[]>([]);
   const [syncing, setSyncing] = useState(false);
-  const [syncedAt, setSyncedAt] = useState<string | null>(null);
+  const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
   const [assistance, setAssistance] = useState<Assistance | ''>('');
   const [loadingRoadmap, setLoadingRoadmap] = useState(true);
   
@@ -58,6 +60,7 @@ export default function Dashboard() {
   }, [fetchRoadmap]);
 
   const handleGetRecommendation = async () => {
+    setFeedbackNotice(null);
     setLoadingRec(true);
     setError(null);
     try {
@@ -74,13 +77,21 @@ export default function Dashboard() {
 
   const handleFeedback = async (result: 'pass' | 'fail') => {
     if (!recommendation) return;
+    const handle = recommendation.codeforcesHandle ?? linkedHandle;
+    if (!handle) {
+      setError('Refresh your linked Codeforces handle before recording feedback.');
+      return;
+    }
     setSubmittingFeedback(true);
     setError(null);
     try {
-      await roadmapAPI.submitFeedback(recommendation.topic, result, recommendation.problemId, {
-        handle: recommendation.codeforcesHandle ?? user?.codeforcesHandle ?? undefined,
+      const saved = await roadmapAPI.submitFeedback(recommendation.topic, result, recommendation.problemId, {
+        handle,
         assistance: result === 'pass' ? assistance || undefined : undefined,
       });
+      if (saved.recorded === false) {
+        setFeedbackNotice('Feedback for this problem was already counted toward difficulty. Refresh Codeforces to check for a new solve.');
+      }
       setRecommendation(null);
       await fetchRoadmap();
     } catch (err: any) {
@@ -96,8 +107,7 @@ export default function Dashboard() {
     setSyncing(true);
     setError(null);
     try {
-      const sync = await roadmapAPI.sync();
-      setSyncedAt(sync.syncedAt);
+      await roadmapAPI.sync();
       await fetchRoadmap();
     } catch {
       setError('Could not refresh Codeforces history. Your last saved roadmap is still available.');
@@ -106,7 +116,8 @@ export default function Dashboard() {
     }
   }
 
-  const lastSync = syncedAt ?? user?.progressSyncedAt;
+  const lastSync = roadmap[0]?.progressSyncedAt ?? user?.progressSyncedAt;
+  const linkedHandle = roadmap[0]?.codeforcesHandle ?? user?.codeforcesHandle;
   const maxScore = Math.max(...roadmap.map(r => r.weaknessScore), 1);
 
   return (
@@ -122,7 +133,7 @@ export default function Dashboard() {
           />
           <div>
             <h1 className="text-xl font-bold text-white">{user?.username}</h1>
-            <p className="text-slate-400 text-sm">Codeforces: {user?.codeforcesHandle}</p>
+            <p className="text-slate-400 text-sm">Codeforces: {linkedHandle}</p>
             {lastSync && <p className="text-slate-400 text-sm">Codeforces synced {new Date(lastSync).toLocaleString()}</p>}
             <p role="status" className={`text-sm ${liveConnection === 'connected' ? 'text-emerald-300' : 'text-slate-400'}`}>
               {liveConnection === 'connected' ? 'Live sync connected' :
@@ -131,7 +142,7 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={refreshCodeforces} disabled={syncing || !user?.codeforcesHandle} className="glass-button-secondary disabled:opacity-50">
+          <button onClick={refreshCodeforces} disabled={syncing || !linkedHandle} className="glass-button-secondary disabled:opacity-50">
             {syncing ? 'Refreshing…' : 'Refresh Codeforces'}
           </button>
           <button onClick={() => navigate('/settings')} className="glass-button-secondary flex items-center gap-2">
@@ -142,6 +153,8 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      {feedbackNotice && <p className="mb-4 text-sm text-slate-300" role="status">{feedbackNotice}</p>}
 
       {/* C-3: User-visible error banner */}
       {error && (

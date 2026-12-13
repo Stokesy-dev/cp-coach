@@ -98,9 +98,22 @@ describe('Dashboard component', () => {
     render(<AuthProvider><MemoryRouter><Dashboard /></MemoryRouter></AuthProvider>);
     const refresh = await screen.findByRole('button', { name: 'Refresh Codeforces' });
     await waitFor(() => expect(refresh).toBeEnabled());
+    vi.mocked(roadmapAPI.getRoadmap).mockResolvedValueOnce([
+      { topic: 'Graphs', attemptedCount: 10, solvedCount: 2, targetRating: 1200, weaknessScore: 1.5, progressSyncedAt: '2026-12-13T08:00:00Z' }
+    ]);
     fireEvent.click(refresh);
     expect(await screen.findByText(/Codeforces synced/)).toBeInTheDocument();
     expect(roadmapAPI.sync).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('tells the learner when feedback was already counted', async () => {
+    const { roadmapAPI } = await import('../src/api');
+    vi.mocked(roadmapAPI.submitFeedback).mockResolvedValueOnce({ recorded: false });
+    render(<AuthProvider><MemoryRouter><Dashboard /></MemoryRouter></AuthProvider>);
+    fireEvent.click(await screen.findByText('Get Recommendation'));
+    fireEvent.click(await screen.findByText('Solved'));
+    expect(await screen.findByText(/already counted toward difficulty/)).toBeInTheDocument();
   });
 
 });

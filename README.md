@@ -47,7 +47,7 @@ Restart the API and use the landing page to create an account. The signed-in flo
 
 ### Upgrade an existing development database
 
-The progress update adds a nullable sync timestamp and a feedback table. Review and apply the additive Prisma schema to your configured database before starting the new backend. Refresh Codeforces from the dashboard to rebuild historical counts for existing accounts. Existing ratings stay in place on same-handle refreshes. Linking a different handle initializes the roadmap targets from that handle’s history.
+The progress update adds a nullable sync timestamp and a feedback table. Review and apply the additive Prisma schema to your configured database before starting the new backend. Refresh Codeforces from the dashboard to rebuild historical counts for existing accounts. Deploy the frontend and backend together so feedback includes the linked Codeforces handle. Existing ratings stay in place on same-handle refreshes. Linking a different handle initializes the roadmap targets from that handle’s history.
 
 ### Live roadmap in the signed-in dashboard
 

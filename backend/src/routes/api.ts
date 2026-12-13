@@ -42,6 +42,10 @@ async function synchronize(req: AuthRequest, res: Response, next: NextFunction, 
       res.status(404).json({ error: 'Account not found' });
       return;
     }
+    if (sync === 'handle_changed') {
+      res.status(409).json({ error: 'Another sync completed first. Check the linked handle and retry.' });
+      return;
+    }
     if (sync.applied) publishRoadmapUpdate(userId);
     res.json({ message: sync.applied ? 'Codeforces history synced' : 'A newer sync already finished', ...sync });
   } catch (error) {
@@ -55,11 +59,13 @@ router.post('/sync', (req: AuthRequest, res, next) => synchronize(req, res, next
 router.get('/roadmap', async (req: AuthRequest, res: Response, next) => {
   try {
     const progress = await prisma.roadmapProgress.findMany({
-      where: { userId: req.user!.id }
+      where: { userId: req.user!.id },
+      include: { user: { select: { progressSyncedAt: true, codeforcesHandle: true } } },
     });
 
-    const progressWithWeakness = progress.map(p => ({
+    const progressWithWeakness = progress.map(({ user, ...p }) => ({
       ...p,
+      ...user,
       weaknessScore: calculateWeaknessScore(p.attemptedCount, p.solvedCount)
     }));
 
@@ -122,14 +128,14 @@ router.post('/feedback', async (req: AuthRequest, res: Response, next) => {
     const { topic, result, problemId, assistance, handle } = req.body ?? {};
     if (!roadmapTopics.some(item => item === topic) || (result !== 'pass' && result !== 'fail') ||
         typeof problemId !== 'string' || !/^\d{1,9}[A-Z][A-Za-z0-9]{0,9}$/.test(problemId) ||
-        (handle !== undefined && (typeof handle !== 'string' || !handle.trim())) ||
+        (typeof handle !== 'string' || !handle.trim()) ||
         (assistance !== undefined && (result !== 'pass' ||
           (assistance !== 'assisted' && assistance !== 'independent')))) {
       res.status(400).json({ error: 'Invalid feedback' });
       return;
     }
 
-    const feedback = await recordFeedback(req.user!.id, topic, problemId, result, assistance, handle);
+    const feedback = await recordFeedback(req.user!.id, topic, problemId, result, handle, assistance);
     if (!feedback) {
       res.status(404).json({ error: 'Topic progress not found' });
       return;

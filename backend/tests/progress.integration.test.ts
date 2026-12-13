@@ -55,7 +55,7 @@ suite('verified roadmap with PostgreSQL', () => {
     submissions.mockResolvedValue([sample(1, 100, 'WRONG_ANSWER')]);
     await post('/api/handle', { codeforcesHandle: 'learner' }).expect(200);
     const initial = await progress();
-    const feedback = { topic, result: 'pass', problemId: '100A', assistance: 'assisted' };
+    const feedback = { topic, result: 'pass', problemId: '100A', handle: 'learner', assistance: 'assisted' };
     const replies = await Promise.all([post('/api/feedback', feedback).expect(200), post('/api/feedback', feedback).expect(200)]);
     expect(replies.map(reply => reply.body.recorded).sort()).toEqual([false, true]);
     expect(await progress()).toMatchObject({ attemptedCount: 1, solvedCount: 0, targetRating: initial.targetRating + 100 });
@@ -68,8 +68,8 @@ suite('verified roadmap with PostgreSQL', () => {
     ]);
     await post('/api/handle', { codeforcesHandle: 'learner' }).expect(200);
     expect(await progress()).toMatchObject({ attemptedCount: 2, solvedCount: 2, targetRating: 1600 });
-    await post('/api/feedback', { topic, result: 'pass', problemId: '100A', assistance: 'assisted' }).expect(200);
-    await post('/api/feedback', { topic, result: 'pass', problemId: '200A' }).expect(200);
+    await post('/api/feedback', { topic, result: 'pass', problemId: '100A', handle: 'learner', assistance: 'assisted' }).expect(200);
+    await post('/api/feedback', { topic, result: 'pass', problemId: '200A', handle: 'learner' }).expect(200);
     await post('/api/sync').expect(200);
     expect(await progress()).toMatchObject({ attemptedCount: 2, solvedCount: 2, targetRating: 1800 });
     const feedback = await db.practiceFeedback.findMany({
@@ -106,8 +106,29 @@ suite('verified roadmap with PostgreSQL', () => {
     submissions.mockResolvedValueOnce([]);
     await post('/api/handle', { codeforcesHandle: 'new-learner' }).expect(200);
     await post('/api/feedback', feedback).expect(409);
+    await post('/api/feedback', { ...feedback, handle: undefined }).expect(400);
     expect(await progress()).toMatchObject({ attemptedCount: 0, solvedCount: 0, targetRating: 900 });
     expect(await db.practiceFeedback.count({ where: { progress: { userId }, handle: 'learner' } })).toBe(1);
+  });
+
+  test('a superseded handle change returns a conflict', async () => {
+    submissions.mockResolvedValueOnce([]);
+    await post('/api/handle', { codeforcesHandle: 'learner' }).expect(200);
+    let release!: (rows: CFSubmission[]) => void;
+    let started!: () => void;
+    const pending = new Promise<CFSubmission[]>(resolve => { release = resolve; });
+    const requestStarted = new Promise<void>(resolve => { started = resolve; });
+    submissions.mockImplementationOnce(() => { started(); return pending; });
+    const old = post('/api/handle', { codeforcesHandle: 'new-learner' }).expect(409).then(response => response.body);
+    await requestStarted;
+    submissions.mockResolvedValueOnce([sample(2, 100, 'OK')]);
+    try {
+      await post('/api/sync').expect(200);
+    } finally {
+      release([]);
+    }
+    await old;
+    expect(await progress()).toMatchObject({ codeforcesHandle: 'learner', solvedCount: 1 });
   });
 
 });
