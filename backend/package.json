@@ -7,6 +7,7 @@
     "test": "jest",
     "dev": "ts-node src/index.ts",
     "build": "prisma generate && tsc",
+    "db:check": "prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code",
     "start": "node dist/index.js",
     "benchmark:ranking": "ts-node --transpile-only scripts/ranking-replay.ts"
   },

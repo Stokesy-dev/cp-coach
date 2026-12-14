@@ -55,6 +55,16 @@ npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrades/001-v
 
 Refresh Codeforces from the dashboard to rebuild historical counts for existing accounts. Deploy the frontend and backend together so feedback includes the linked Codeforces handle. Existing ratings stay in place on same-handle refreshes. Linking a different handle initializes the roadmap targets from that handle’s history.
 
+### Backend deployment on Render
+
+Set the service root to `backend` and use this build command with the service's existing `DATABASE_URL`.
+
+```bash
+npm install && npm run build && npm run db:check
+```
+
+The schema check reads the database and fails the build when Prisma detects a difference. Apply the reviewed upgrade for the release to the intended database, then retry the deploy. The check also reports additional columns and tables that differ from the Prisma schema.
+
 ### Live roadmap in the signed-in dashboard
 
 Open the dashboard in two tabs for the same account and wait for **Live sync connected** in both. In one tab, request a recommendation and mark it solved or failed. Both tabs show the updated topic rating. Use **Refresh Codeforces** to update verified counts. Each accepted problem counts once, even if it has multiple accepted submissions. Feedback adjusts the target once per problem and topic for the linked handle. Assistance is optional and reported by the learner.

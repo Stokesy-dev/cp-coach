@@ -42,5 +42,7 @@ jobs:
         run: npm run build
       - name: Initialize disposable test database
         run: DATABASE_URL="$TEST_PROGRESS_DATABASE_URL" npx prisma db push --skip-generate
+      - name: Verify database schema
+        run: DATABASE_URL="$TEST_PROGRESS_DATABASE_URL" npm run db:check
       - name: Run Tests
         run: npm test
