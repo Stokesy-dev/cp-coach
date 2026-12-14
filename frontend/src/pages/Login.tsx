@@ -115,7 +115,7 @@ export default function Login() {
                   type="password"
                   required
                   autoComplete={isLogin ? 'current-password' : 'new-password'}
-                  minLength={8}
+                  minLength={isLogin ? undefined : 8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="appearance-none block w-full pl-10 pr-3 py-3 border border-gray-700 rounded-xl bg-[#0d1117] text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
