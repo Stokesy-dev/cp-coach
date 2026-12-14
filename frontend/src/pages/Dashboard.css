@@ -1,0 +1,352 @@
+.coach-dashboard {
+  color-scheme: light;
+  --coach-bg: #f7f5ef;
+  --coach-paper: #fffefa;
+  --coach-ink: #27241f;
+  --coach-muted: #625d52;
+  --coach-line: #ded8cc;
+  --coach-raised: #f5f1e8;
+  --coach-focus: #906821;
+  --coach-yellow: #f4d56a;
+  --coach-yellow-ink: #302712;
+  --coach-hint: #fbf3d9;
+  --coach-hint-line: #e7d6a3;
+  --coach-green: #28543d;
+  --coach-good: #e6f3e8;
+  --coach-error: #8c341f;
+  --coach-error-bg: #fff0e9;
+  --coach-shadow: 0 3px 12px #2a21130c;
+  min-height: 100vh;
+  background: var(--coach-bg);
+  color: var(--coach-ink);
+}
+
+.coach-dashboard[data-theme='dark'] {
+  color-scheme: dark;
+  --coach-bg: #201e1a;
+  --coach-paper: #2b2822;
+  --coach-ink: #f8f1e0;
+  --coach-muted: #c3b9a8;
+  --coach-line: #494338;
+  --coach-raised: #25221c;
+  --coach-focus: #f4d56a;
+  --coach-hint: #3a3120;
+  --coach-hint-line: #63532d;
+  --coach-green: #a9d9b8;
+  --coach-good: #283a2e;
+  --coach-error: #ffb7a0;
+  --coach-error-bg: #3c2821;
+  --coach-shadow: 0 3px 12px #0c09082b;
+}
+
+.coach-dashboard .coach-wrap {
+  max-width: 1216px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 48px);
+}
+.coach-dashboard .coach-top {
+  border-bottom: 1px solid var(--coach-line);
+  background: var(--coach-paper);
+}
+.coach-dashboard .coach-top__inner,
+.coach-dashboard .coach-top__actions,
+.coach-dashboard .coach-brand,
+.coach-dashboard .coach-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coach-dashboard .coach-top__inner {
+  min-height: 58px;
+  padding-block: 10px;
+  justify-content: space-between;
+  gap: 12px;
+}
+.coach-dashboard .coach-brand {
+  font-weight: 850;
+  font-size: 1.13rem;
+  letter-spacing: -0.045em;
+}
+.coach-dashboard .coach-logo {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  background: var(--coach-yellow);
+  color: var(--coach-yellow-ink);
+  border-radius: 7px;
+  transform: rotate(-5deg);
+}
+.coach-dashboard .coach-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--coach-line);
+  border-radius: 7px;
+  background: var(--coach-paper);
+  color: var(--coach-ink);
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.coach-dashboard .coach-button:hover:not(:disabled) {
+  background: var(--coach-hint);
+  border-color: var(--coach-hint-line);
+}
+.coach-dashboard .coach-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.coach-dashboard .coach-icon {
+  width: 40px;
+  padding: 0;
+}
+.coach-dashboard .coach-button--primary {
+  background: var(--coach-yellow);
+  color: var(--coach-yellow-ink);
+  border-color: #d4b253;
+}
+.coach-dashboard .coach-button--primary:hover:not(:disabled) {
+  background: #f9df8c;
+  color: var(--coach-yellow-ink);
+}
+.coach-dashboard :is(a, button, select):focus-visible {
+  outline: 2px solid var(--coach-focus);
+  outline-offset: 3px;
+}
+.coach-dashboard .coach-main {
+  padding-block: clamp(26px, 4vw, 55px) 48px;
+}
+.coach-dashboard .coach-intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 25px;
+}
+.coach-dashboard .coach-intro h1 {
+  font-size: clamp(2.2rem, 5.5vw, 3.6rem);
+  font-weight: 820;
+  line-height: 1.12;
+  letter-spacing: -0.063em;
+}
+.coach-dashboard mark {
+  background: var(--coach-yellow);
+  color: var(--coach-yellow-ink);
+  padding: 0 0.1em;
+  border-radius: 5px;
+}
+.coach-dashboard .coach-intro p {
+  margin-top: 8px;
+}
+.coach-dashboard .coach-muted {
+  color: var(--coach-muted);
+}
+.coach-dashboard .coach-eyebrow {
+  color: var(--coach-muted);
+  font:
+    650 11px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.coach-dashboard .coach-account {
+  display: grid;
+  gap: 2px;
+  color: var(--coach-muted);
+  font-size: 0.78rem;
+}
+.coach-dashboard .coach-account strong {
+  color: var(--coach-ink);
+  font-size: 0.9rem;
+}
+.coach-dashboard .coach-connected {
+  color: var(--coach-green);
+}
+.coach-dashboard .coach-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.coach-dashboard .coach-card {
+  min-width: 0;
+  padding: clamp(18px, 2.35vw, 28px);
+  border: 1px solid var(--coach-line);
+  border-radius: 13px;
+  background: var(--coach-paper);
+  box-shadow: var(--coach-shadow);
+}
+.coach-dashboard .coach-practice {
+  border-top: 2px solid #d9b455;
+}
+.coach-dashboard .coach-card h2 {
+  font-size: clamp(1.38rem, 3vw, 2rem);
+  font-weight: 780;
+  line-height: 1.18;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.coach-dashboard .coach-card h3 {
+  font-size: 1.03rem;
+  font-weight: 730;
+}
+.coach-dashboard .coach-start > *,
+.coach-dashboard .coach-pills {
+  margin-top: 12px;
+}
+.coach-dashboard .coach-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--coach-raised);
+  border: 1px solid var(--coach-line);
+  color: var(--coach-muted);
+  font-size: 0.78rem;
+}
+.coach-dashboard .coach-badge--rating {
+  background: var(--coach-hint);
+  border-color: var(--coach-hint-line);
+}
+.coach-dashboard .coach-rationale {
+  margin: 13px 0;
+  border-left: 2px solid #d9b455;
+  padding-left: 11px;
+  color: var(--coach-muted);
+}
+.coach-dashboard .coach-section,
+.coach-dashboard .practice-hints,
+.coach-dashboard .practice-review-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--coach-line);
+}
+.coach-dashboard .coach-assistance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.coach-dashboard select {
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--coach-line);
+  border-radius: 6px;
+  background: var(--coach-raised);
+  color: var(--coach-ink);
+}
+.coach-dashboard .coach-notice,
+.coach-dashboard .coach-alert {
+  padding: 10px 13px;
+  border-radius: 7px;
+}
+.coach-dashboard .coach-notice {
+  color: var(--coach-green);
+  background: var(--coach-good);
+  margin-top: 10px;
+}
+.coach-dashboard .coach-alert {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--coach-error);
+  background: var(--coach-error-bg);
+  margin-bottom: 15px;
+}
+.coach-dashboard .practice-hints__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.coach-dashboard .practice-hints__intro {
+  color: var(--coach-muted);
+  margin: 4px 0 10px;
+}
+.coach-dashboard .practice-hints__list {
+  margin-bottom: 9px;
+}
+.coach-dashboard .practice-hints__item {
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--coach-hint-line);
+  border-radius: 8px;
+  background: var(--coach-hint);
+}
+.coach-dashboard .practice-hints__item :is(h3, h4):focus {
+  outline: 2px solid var(--coach-focus);
+  outline-offset: 3px;
+}
+.coach-dashboard .practice-review {
+  display: grid;
+  gap: 14px;
+}
+.coach-dashboard .practice-review h2 {
+  font-size: 1.48rem;
+  margin: 4px 0 12px;
+}
+.coach-dashboard .practice-review-topic {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+}
+.coach-dashboard .practice-review-summary {
+  font-weight: 640;
+}
+.coach-dashboard .practice-review-meter {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 7px 0 4px;
+  accent-color: #9d83ba;
+}
+.coach-dashboard .practice-review-notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.coach-dashboard .practice-review-notes > div {
+  border: 1px solid var(--coach-line);
+  background: var(--coach-raised);
+  border-radius: 7px;
+  padding: 7px;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.coach-dashboard .practice-review-notes dd {
+  font-size: 1.2rem;
+  font-weight: 760;
+}
+.coach-dashboard .practice-review-error {
+  padding: 8px 0;
+}
+.coach-dashboard .practice-review-queue li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  border-top: 1px solid var(--coach-line);
+  padding: 7px 0;
+}
+.coach-dashboard .practice-review a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 780px) {
+  .coach-dashboard .coach-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coach-dashboard .coach-intro {
+    align-items: start;
+  }
+}

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { PracticeReviewData } from './components/PracticeReview';
 
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001';
 
@@ -70,6 +71,9 @@ export interface Recommendation {
 export type Assistance = 'assisted' | 'independent';
 
 export const roadmapAPI = {
+  getPracticeReview: async (): Promise<PracticeReviewData> => {
+    return (await api.get('/api/practice-review', { timeout: 20_000 })).data;
+  },
   sync: async (): Promise<{ syncedAt: string | null }> => {
     return (await api.post('/api/sync')).data;
   },

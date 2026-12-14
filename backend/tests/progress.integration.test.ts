@@ -143,4 +143,71 @@ suite('verified roadmap with PostgreSQL', () => {
     expect(response.body.rationale).toContain('matches your 1000 target');
   });
 
+  function reviewRequest() {
+    return request(app).get('/api/practice-review').set('Authorization', 'Bearer ' + token);
+  }
+
+  test('review separates reported help, revision and verified contest submissions', async () => {
+    const contestant = (id: number, contestId: number, verdict: string, index = 'A'): CFSubmission => {
+      const submission = sample(id, contestId, verdict);
+      submission.author.participantType = 'CONTESTANT';
+      submission.problem.index = index;
+      return submission;
+    };
+    const accepted = contestant(3, 100, 'OK');
+    const history = [sample(6, 300, 'OK'), accepted, accepted, contestant(5, 100, 'WRONG_ANSWER', 'B'),
+      contestant(4, 100, 'TESTING', 'C'), contestant(2, 100, 'WRONG_ANSWER'), contestant(1, 50, 'OK')];
+    submissions.mockResolvedValue(history);
+    await post('/api/handle', { codeforcesHandle: 'learner' }).expect(200);
+
+    const report = (problemId: string, result: string, assistance?: string) =>
+      post('/api/feedback', { topic, problemId, result, handle: 'learner', assistance }).expect(200);
+    await report('100A', 'fail');
+    await report('100B', 'fail');
+    await report('200A', 'pass', 'assisted');
+    await report('250A', 'pass', 'independent');
+    await report('300A', 'pass');
+
+    const response = await reviewRequest().expect(200);
+    expect(response.body).toEqual({
+      codeforcesStatus: 'available',
+      codeforcesHandle: 'learner',
+      assistanceByTopic: { [topic]: { independent: 1, assisted: 1, unspecified: 1 } },
+      recentContest: { contestId: 100, url: 'https://codeforces.com/contest/100', solvedCount: 1, attemptedCount: 2 },
+      revision: [{ problemId: '100B', topic, title: 'Practice', url: 'https://codeforces.com/contest/100/problem/B' }],
+    });
+
+    submissions.mockRejectedValueOnce(new Error('Codeforces unavailable'));
+    const offline = await reviewRequest().expect(200);
+    expect(offline.body).toMatchObject({
+      codeforcesStatus: 'unavailable',
+      recentContest: null,
+      assistanceByTopic: response.body.assistanceByTopic,
+    });
+    expect(offline.body.revision.map(({ problemId }: { problemId: string }) => problemId).sort())
+      .toEqual(['100A', '100B']);
+  });
+
+  test('review returns empty data before linking, and discards a superseded handle response', async () => {
+    expect((await reviewRequest().expect(200)).body).toEqual({
+      assistanceByTopic: {}, revision: [], recentContest: null, codeforcesHandle: null, codeforcesStatus: 'unlinked',
+    });
+    submissions.mockResolvedValueOnce([]);
+    await post('/api/handle', { codeforcesHandle: 'learner' }).expect(200);
+    let release!: (rows: CFSubmission[]) => void;
+    let started!: () => void;
+    const pending = new Promise<CFSubmission[]>(resolve => { release = resolve; });
+    const requested = new Promise<void>(resolve => { started = resolve; });
+    submissions.mockImplementationOnce(() => { started(); return pending; });
+    const stale = reviewRequest().expect(409).then(response => response.body);
+    await requested;
+    submissions.mockResolvedValueOnce([]);
+    try {
+      await post('/api/handle', { codeforcesHandle: 'second-account' }).expect(200);
+    } finally {
+      release([]);
+    }
+    await stale;
+  });
+
 });

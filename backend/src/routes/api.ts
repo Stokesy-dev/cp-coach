@@ -6,6 +6,7 @@ import { roadmapTopics } from '../config/roadmap';
 import { recordFeedback, syncProgress } from '../services/progress';
 import { calculateWeaknessScore } from '../services/weakness';
 import { summarizePracticeHistory } from '../services/practiceHistory';
+import { getPracticeReview } from '../services/practiceReview';
 import { generateTargetRecommendation } from '../services/recommendationEngine';
 import { publishRoadmapUpdate } from '../services/roadmapSocket';
 
@@ -72,6 +73,23 @@ router.get('/roadmap', async (req: AuthRequest, res: Response, next) => {
     progressWithWeakness.sort((a, b) => b.weaknessScore - a.weaknessScore);
 
     res.json(progressWithWeakness);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/practice-review', async (req: AuthRequest, res: Response, next) => {
+  try {
+    const review = await getPracticeReview(req.user!.id);
+    if (!review) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    if (review === 'handle_changed') {
+      res.status(409).json({ error: 'Your linked Codeforces handle changed. Refresh practice review.' });
+      return;
+    }
+    res.json(review);
   } catch (error) {
     next(error);
   }
