@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../src/contexts/AuthContext';
 import { ProtectedRoute } from '../src/components/ProtectedRoute';
+import Login from '../src/pages/Login';
 
 vi.mock('../src/api', () => ({
   authAPI: {
@@ -26,6 +27,22 @@ Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock, wri
 describe('Auth Routing', () => {
   beforeEach(() => {
     localStorageMock.clear();
+  });
+
+  it('applies the password minimum only during sign-up', () => {
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <Login />
+        </MemoryRouter>
+      </AuthProvider>
+    );
+
+    const password = screen.getByLabelText('Password');
+    expect(password).not.toHaveAttribute('minlength');
+
+    fireEvent.click(screen.getByRole('button', { name: /sign up/i }));
+    expect(password).toHaveAttribute('minlength', '8');
   });
 
   it('allows access to protected route if authenticated', async () => {
