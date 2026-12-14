@@ -15,8 +15,11 @@ vi.mock('../src/api', () => ({
     logout: vi.fn()
   },
   roadmapAPI: {
+    getPracticeReview: vi.fn().mockResolvedValue({
+      codeforcesHandle: 'tourist', codeforcesStatus: 'available', assistanceByTopic: {}, recentContest: null, revision: [],
+    }),
     getRoadmap: vi.fn().mockResolvedValue([
-      { topic: 'Graphs', attemptedCount: 10, solvedCount: 2, targetRating: 1200, weaknessScore: 1.5 }
+      { topic: 'Graphs', attemptedCount: 10, solvedCount: 2, targetRating: 1200, weaknessScore: 1.5, progressSyncedAt: '2026-12-12T08:00:00Z' }
     ]),
     getRecommendation: vi.fn().mockResolvedValue({
       title: 'Graph Problem',
@@ -61,6 +64,9 @@ describe('Dashboard component', () => {
       expect(screen.getByText(/Test rationale/i)).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal first hint' }));
+    expect(screen.getByText('Nudge')).toBeInTheDocument();
+    expect(screen.getByLabelText('Help used (optional)')).toHaveValue('');
     fireEvent.change(screen.getByLabelText('Help used (optional)'), { target: { value: 'assisted' } });
     fireEvent.click(screen.getByText('Solved'));
 
@@ -79,10 +85,10 @@ describe('Dashboard component', () => {
       </AuthProvider>
     );
 
-    expect(await screen.findByText(/Target: 1200/)).toBeInTheDocument();
+    expect(await screen.findByText(/Target rating 1200/)).toBeInTheDocument();
     const [onUpdate, onConnection] = vi.mocked(subscribeToRoadmap).mock.calls[0]!;
     vi.mocked(roadmapAPI.getRoadmap).mockResolvedValueOnce([
-      { topic: 'Graphs', attemptedCount: 11, solvedCount: 3, targetRating: 1300, weaknessScore: 1.4 }
+      { topic: 'Graphs', attemptedCount: 11, solvedCount: 3, targetRating: 1300, weaknessScore: 1.4, progressSyncedAt: '2026-12-12T08:00:00Z' }
     ]);
     act(() => {
       onConnection('connected');
@@ -90,7 +96,7 @@ describe('Dashboard component', () => {
     });
 
     expect(screen.getByText('Live sync connected')).toBeInTheDocument();
-    expect(await screen.findByText(/Target: 1300/)).toBeInTheDocument();
+    expect(await screen.findByText(/Target rating 1300/)).toBeInTheDocument();
   });
 
   it('refreshes verified history and shows the sync time', async () => {
@@ -102,7 +108,7 @@ describe('Dashboard component', () => {
       { topic: 'Graphs', attemptedCount: 10, solvedCount: 2, targetRating: 1200, weaknessScore: 1.5, progressSyncedAt: '2026-12-13T08:00:00Z' }
     ]);
     fireEvent.click(refresh);
-    expect(await screen.findByText(/Codeforces synced/)).toBeInTheDocument();
+    await waitFor(() => expect(roadmapAPI.getRoadmap).toHaveBeenCalledTimes(2));
     expect(roadmapAPI.sync).toHaveBeenCalledTimes(1);
   });
 

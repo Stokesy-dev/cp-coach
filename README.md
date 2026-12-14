@@ -53,6 +53,8 @@ The progress update adds a nullable sync timestamp and a feedback table. Review 
 
 Open the dashboard in two tabs for the same account and wait for **Live sync connected** in both. In one tab, request a recommendation and mark it solved or failed. Both tabs show the updated topic rating. Use **Refresh Codeforces** to update verified counts. Each accepted problem counts once, even if it has multiple accepted submissions. Feedback adjusts the target once per problem and topic for the linked handle. Assistance is optional and reported by the learner.
 
+The practice workspace reveals a nudge, technique, and approach using the recommended problem’s tags. The prompts are available without a model service. Use them outside active contests. The review column displays Codeforces solve counts, optional help reports, the latest contest’s attempted problems, and a revision queue drawn from saved feedback.
+
 The dashboard opens a WebSocket at `/api/roadmap/live` on the Express server and authenticates with the account JWT in its first message. Feedback and handle changes still go through the HTTP API. After saving a change, the server notifies that account's connected tabs, which reload the latest roadmap. Reconnecting also reloads the roadmap to recover missed events. For hosted use, set `FRONTEND_URL` to the dashboard's exact origin and route WebSocket upgrades to the same backend as the HTTP API. Connections are tracked in memory on a single backend instance.
 
 ## Architecture

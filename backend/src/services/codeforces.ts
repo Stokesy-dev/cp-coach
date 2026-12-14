@@ -30,6 +30,7 @@ export interface CFSubmission {
   };
   author: {
     handle: string;
+    participantType?: string;
   };
   programmingLanguage: string;
   verdict?: string;
