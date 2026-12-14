@@ -45,9 +45,15 @@ npx prisma db push
 
 Restart the API and use the landing page to create an account. The signed-in flow can link a Codeforces handle, build a personal roadmap, and persist feedback. The backend build generates Prisma's client and compiles TypeScript. Database setup is a separate command.
 
-### Upgrade an existing development database
+### Upgrade an existing database
 
-The progress update adds a nullable sync timestamp and a feedback table. Review and apply the additive Prisma schema to your configured database before starting the new backend. Refresh Codeforces from the dashboard to rebuild historical counts for existing accounts. Deploy the frontend and backend together so feedback includes the linked Codeforces handle. Existing ratings stay in place on same-handle refreshes. Linking a different handle initializes the roadmap targets from that handle’s history.
+The progress update adds a nullable sync timestamp and a feedback table. Verify that `DATABASE_URL` points to the intended existing database, then run the upgrade from `backend/` before starting the new backend. The upgrade can be rerun and preserves existing accounts and progress.
+
+```bash
+npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrades/001-verified-practice.sql
+```
+
+Refresh Codeforces from the dashboard to rebuild historical counts for existing accounts. Deploy the frontend and backend together so feedback includes the linked Codeforces handle. Existing ratings stay in place on same-handle refreshes. Linking a different handle initializes the roadmap targets from that handle’s history.
 
 ### Live roadmap in the signed-in dashboard
 
