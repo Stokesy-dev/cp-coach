@@ -63,9 +63,9 @@ export async function fetchUserSubmissions(handle: string, { fresh = false } = {
     return cached.data;
   }
 
-  if (fresh) return loadSubmissions(handle, normalizedHandle, now);
   const pending = pendingSubmissions.get(normalizedHandle);
   if (pending) return pending;
+  if (pendingSubmissions.size >= 8) throw new Error('Busy');
   const load = loadSubmissions(handle, normalizedHandle, now)
     .finally(() => pendingSubmissions.delete(normalizedHandle));
   pendingSubmissions.set(normalizedHandle, load);
@@ -81,6 +81,7 @@ async function loadSubmissions(handle: string, normalizedHandle: string, started
     const submissions = response.data.result;
     if (!Array.isArray(submissions)) throw new Error('Invalid submission history');
     if ((submissionsCacheMap.get(normalizedHandle)?.timestamp ?? -1) <= startedAt) {
+      if (submissionsCacheMap.size >= 32) submissionsCacheMap.delete(submissionsCacheMap.keys().next().value!);
       submissionsCacheMap.set(normalizedHandle, { data: submissions, timestamp: startedAt });
     }
     return submissions;

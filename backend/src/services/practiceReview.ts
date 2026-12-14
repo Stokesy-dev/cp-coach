@@ -1,3 +1,4 @@
+import { summarizeLatestContest } from './practiceHistory';
 import prisma from '../lib/prisma';
 import { fetchUserSubmissions, type CFSubmission } from './codeforces';
 import { summarizePracticeHistory } from './practiceHistory';
@@ -5,29 +6,6 @@ import { summarizePracticeHistory } from './practiceHistory';
 type CodeforcesStatus = 'available' | 'unavailable' | 'unlinked';
 type AssistanceCounts = { independent: number; assisted: number; unspecified: number };
 type Revision = { problemId: string; topic: string; title: string; url: string };
-
-function summarizeLatestContest(submissions: CFSubmission[]) {
-  const eligible = submissions.filter(({ author, contestId, problem, verdict }) =>
-    author?.participantType === 'CONTESTANT' && typeof contestId === 'number' && Number.isSafeInteger(contestId) && contestId > 0 &&
-    Boolean(problem?.index) && verdict && !['SKIPPED', 'TESTING', 'SUBMITTED'].includes(verdict));
-  const latest = eligible.reduce<CFSubmission | undefined>((current, submission) =>
-    !current || submission.creationTimeSeconds > current.creationTimeSeconds ? submission : current, undefined);
-  if (!latest?.contestId) return null;
-
-  const attempted = new Set<string>();
-  const solved = new Set<string>();
-  for (const { contestId, problem, verdict } of eligible) {
-    if (contestId !== latest.contestId) continue;
-    attempted.add(problem.index);
-    if (verdict === 'OK') solved.add(problem.index);
-  }
-  return {
-    contestId: latest.contestId,
-    url: `https://codeforces.com/contest/${latest.contestId}`,
-    solvedCount: solved.size,
-    attemptedCount: attempted.size,
-  };
-}
 
 export async function getPracticeReview(userId: string) {
   const user = await prisma.user.findUnique({
