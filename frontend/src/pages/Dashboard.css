@@ -350,3 +350,54 @@
     align-items: start;
   }
 }
+
+.coach-dashboard .welcome {
+  max-width: 710px;
+  padding-block: clamp(50px, 14vh, 160px);
+}
+.welcome form, .filters, .profile-tools[open] {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.coach-dashboard .profile-tools {
+  max-width: min(100%, 350px);
+}
+.coach-dashboard summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.coach-dashboard input:not([type=checkbox]), .filters select {
+  display: block;
+  width: 100%;
+  color: var(--coach-ink);
+  background: var(--coach-paper);
+  border: 1px solid var(--coach-line);
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 6px;
+}
+.filters .coach-pills {margin: 0}
+.filters button[aria-pressed=true] {
+  background: var(--coach-ink);
+  color: var(--coach-paper);
+}
+.topic-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr));
+  gap: 12px;
+}
+.filters details .topic-options {margin-top: 12px}
+.topic-options label:has(input[type=checkbox]) {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  cursor:pointer;
+  font-size:.9rem;
+}
+.topic-options input[type=checkbox] {
+  accent-color: var(--coach-green);
+  width: 17px;
+  height: 17px;
+}
+.coach-dashboard .coach-section {overflow-wrap:anywhere}
