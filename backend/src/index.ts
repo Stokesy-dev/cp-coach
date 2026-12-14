@@ -1,14 +1,5 @@
-import dotenv from 'dotenv';
-dotenv.config();
+import 'dotenv/config';
+import app from './publicApp';
 
-import { createServer } from 'node:http';
-import app, { frontendOrigin } from './app';
-import { attachRoadmapSocket } from './services/roadmapSocket';
-
-const PORT = process.env.PORT || 5001;
-
-const server = createServer(app);
-attachRoadmapSocket(server, frontendOrigin);
-server.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+const port = process.env.PORT || 5001;
+app.listen(port, () => console.log(`Server is running on port ${port}`));

@@ -56,6 +56,7 @@ export function generateTargetRecommendation(
   allProblems: CFProblem[],
   solvedProblemIds: ReadonlySet<string>,
   feedbackProblemIds: ReadonlySet<string> = new Set(),
+  accepts?: (problem: CFProblem, topic: RoadmapTopic) => boolean,
 ): RecommendationResult | null {
   const profilesByTag = new Map<string, { topic: TopicProgress; need: number }[]>();
   for (const topic of progress) {
@@ -80,6 +81,7 @@ export function generateTargetRecommendation(
     if (problem.rating !== undefined && !Number.isFinite(problem.rating)) continue;
     for (const tag of problem.tags ?? []) {
       for (const { topic, need } of profilesByTag.get(tag) ?? []) {
+        if (accepts && !accepts(problem, topic.topic as RoadmapTopic)) continue;
         const gap = problem.rating === undefined ? 0 : Math.abs(problem.rating - topic.targetRating);
         const candidate: Candidate = {
           problem,

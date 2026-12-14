@@ -1,402 +1,424 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
+import { endpoint } from '../api';
 import {
-  ArrowUpRight,
-  Code2,
-  LogOut,
-  Moon,
-  RefreshCw,
-  Settings,
-  Sun,
-  X,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { roadmapAPI, type Assistance, type Recommendation } from '../api';
+  defaults,
+  parseProfile,
+  summarize,
+  type Profile,
+  type History,
+  type Outcome,
+} from '../profile';
+import PracticeReview from '../components/PracticeReview';
 import PracticeHints from '../components/PracticeHints';
-import PracticeReview, {
-  type PracticeReviewData,
-} from '../components/PracticeReview';
-import { useAuth } from '../contexts/AuthContext';
-import { subscribeToRoadmap, type RoadmapConnection } from '../roadmapLive';
-import './Dashboard.css';
 
-interface RoadmapItem {
+interface Pick {
+  problemId: string;
+  title: string;
+  url: string;
+  tags: string[];
   topic: string;
-  attemptedCount: number;
-  solvedCount: number;
-  targetRating: number;
-  progressSyncedAt?: string | null;
-  codeforcesHandle?: string | null;
+  rating?: number;
+  rationale: string;
 }
-
-function messageFor(error: unknown, fallback: string) {
-  const message = (
-    error as { response?: { data?: { error?: unknown } } } | null
-  )?.response?.data?.error;
-  return typeof message === 'string' && message ? message : fallback;
-}
-
-export default function Dashboard() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const [dark, setDark] = useState(() => {
-    try {
-      return localStorage.getItem('cpcoach-practice-theme') === 'dark';
-    } catch {
-      return false;
-    }
+export default function Dashboard({
+  handle,
+  history,
+  busy,
+}: {
+  handle: string;
+  history: History;
+  busy: boolean;
+}) {
+  const key = 'cpcoach-profile:' + handle;
+  const topics = history.progress.map((row) => row.topic);
+  const [profile, setProfile] = useState<Profile>(() => {
+    const saved = localStorage.getItem(key);
+    if (saved)
+      try {
+        return parseProfile(saved, handle, topics);
+      } catch {}
+    return { handle, filters: defaults, reports: [] };
   });
-  const [roadmap, setRoadmap] = useState<RoadmapItem[]>([]);
-  const [review, setReview] = useState<PracticeReviewData>();
-  const [reviewLoading, setReviewLoading] = useState(true);
-  const [reviewError, setReviewError] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [feedbackNotice, setFeedbackNotice] = useState('');
-  const [assistance, setAssistance] = useState<Assistance | ''>('');
-  const [recommendation, setRecommendation] = useState<Recommendation | null>(
-    null,
+  const { filters, reports } = profile;
+  const [manual, setManual] = useState(filters.topics.length > 0);
+  const [seen, setSeen] = useState<string[]>(() =>
+    sessionStorage.getItem(key)?.split(',').filter(Boolean) ?? [],
   );
-  const [loadingRec, setLoadingRec] = useState(false);
-  const [submittingFeedback, setSubmittingFeedback] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [liveConnection, setLiveConnection] =
-    useState<RoadmapConnection>('connecting');
-  const latestRoadmapRequest = useRef(0);
-  const latestReviewRequest = useRef(0);
-  const practiceHeading = useRef<HTMLHeadingElement>(null);
-  const moveFocusToPractice = useRef(false);
-
+  const [pick, setPick] = useState<Pick>();
+  const [help, setHelp] = useState<Outcome>('independent');
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [empty, setEmpty] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const { targets, roadmap, review } = summarize(history, reports);
   useEffect(() => {
-    if (!moveFocusToPractice.current) return;
-    moveFocusToPractice.current = false;
-    practiceHeading.current?.focus();
-  }, [recommendation]);
-
-  const fetchRoadmap = useCallback(async () => {
-    const request = ++latestRoadmapRequest.current;
-    try {
-      const data = await roadmapAPI.getRoadmap();
-      if (request === latestRoadmapRequest.current) setRoadmap(data);
-    } catch (error) {
-      if (request === latestRoadmapRequest.current) {
-        setError(messageFor(error, 'Could not load your roadmap.'));
+    controller.current?.abort();
+    setLoading(false);
+    setPick((old) =>
+      old && history.solved.includes(old.problemId) ? undefined : old,
+    );
+    return () => controller.current?.abort();
+  }, [history]);
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === key && event.newValue) {
+        try {
+          const next = parseProfile(event.newValue, handle, topics);
+          setProfile(next);
+          setManual(!!next.filters.topics.length);
+        } catch {}
       }
     }
-  }, []);
-
-  const fetchReview = useCallback(async () => {
-    const request = ++latestReviewRequest.current;
-    setReviewLoading(true);
-    setReviewError(null);
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [history]);
+  function save(next: Profile) {
+    setProfile(next);
     try {
-      const data = await roadmapAPI.getPracticeReview();
-      if (request === latestReviewRequest.current) setReview(data);
+      localStorage.setItem(key, JSON.stringify(next));
     } catch {
-      if (request === latestReviewRequest.current)
-        setReviewError('Could not load your practice review.');
-    } finally {
-      if (request === latestReviewRequest.current) setReviewLoading(false);
-    }
-  }, []);
-
-  const refreshDashboard = useCallback(() => {
-    void fetchRoadmap();
-    void fetchReview();
-  }, [fetchRoadmap, fetchReview]);
-
-  useEffect(() => {
-    refreshDashboard();
-    const unsubscribe = subscribeToRoadmap(refreshDashboard, setLiveConnection);
-    return () => {
-      latestRoadmapRequest.current++;
-      latestReviewRequest.current++;
-      unsubscribe();
-    };
-  }, [refreshDashboard]);
-
-  function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    try {
-      localStorage.setItem('cpcoach-practice-theme', next ? 'dark' : 'light');
-    } catch {}
-  }
-
-  async function getRecommendation() {
-    setFeedbackNotice('');
-    setLoadingRec(true);
-    setError(null);
-    try {
-      const data = await roadmapAPI.getRecommendation();
-      setAssistance('');
-      moveFocusToPractice.current = true;
-      setRecommendation(data);
-    } catch (error) {
-      setError(
-        messageFor(error, 'Could not get a recommendation. Please try again.'),
-      );
-    } finally {
-      setLoadingRec(false);
+      setNotice('Storage is full. Export your profile before leaving.');
     }
   }
-
-  async function recordFeedback(result: 'pass' | 'fail') {
-    if (!recommendation) return;
-    const handle = recommendation.codeforcesHandle ?? linkedHandle;
-    if (!handle) {
-      setError(
-        'Refresh your linked Codeforces handle before recording feedback.',
-      );
-      return;
-    }
-    setSubmittingFeedback(true);
-    setError(null);
+  function change(update: Partial<typeof defaults>) {
+    const next = { ...filters, ...update };
+    setNotice('');
+    setEmpty(false);
+    setPick(undefined);
+    setProfile({ ...profile, filters: next });
+    if (
+      next.min >= 800 &&
+      next.max <= 4000 &&
+      next.min <= next.max &&
+      (!manual || next.topics.length)
+    )
+      save({ ...profile, filters: next });
+  }
+  async function find() {
+    setLoading(true);
+    setNotice('');
+    setEmpty(false);
+    const request = new AbortController();
+    controller.current = request;
     try {
-      const saved = await roadmapAPI.submitFeedback(
-        recommendation.topic,
-        result,
-        recommendation.problemId,
+      const { data } = await axios.post<Pick>(
+        endpoint(handle),
         {
-          handle,
-          assistance: result === 'pass' ? assistance || undefined : undefined,
+          ...filters,
+          targets,
+          seen,
+          reported: reports.map((r) => r.problemId),
         },
+        { signal: request.signal, timeout: 90000 },
       );
-      setFeedbackNotice(
-        saved.recorded === false
-          ? 'Feedback for this problem was already counted toward difficulty.'
-          : result === 'pass'
-            ? 'Practice report saved. Refresh Codeforces to update verified solves.'
-            : 'Saved for revision. Your difficulty target was updated.',
-      );
-      moveFocusToPractice.current = true;
-      setRecommendation(null);
-      refreshDashboard();
+      if (request.signal.aborted) return;
+      const updated = [...seen, data.problemId];
+      setSeen(updated);
+      try {
+        sessionStorage.setItem(key, updated.join(','));
+      } catch {
+        setNotice('Skipped problems will reset on reload.');
+      }
+      setPick(data);
+      setHelp('independent');
     } catch (error) {
-      setError(
-        messageFor(error, 'Could not save your feedback. Please try again.'),
+      if (request.signal.aborted) return;
+      setEmpty(axios.isAxiosError(error) && error.response?.status === 404);
+      setNotice(
+        (axios.isAxiosError(error) && error.response?.data?.error) ||
+          'Could not find a problem. Please retry.',
       );
     } finally {
-      setSubmittingFeedback(false);
+      if (!request.signal.aborted) setLoading(false);
     }
   }
-
-  async function refreshCodeforces() {
-    setSyncing(true);
-    setError(null);
-    try {
-      await roadmapAPI.sync();
-      await fetchRoadmap();
-      void fetchReview();
-    } catch (error) {
-      setError(
-        messageFor(
-          error,
-          'Could not refresh Codeforces. Your last saved roadmap is still available.',
-        ),
+  function report(outcome: Outcome) {
+    if (!pick) return;
+    const { problemId, title, topic } = pick;
+    if (reports.some((r) => r.problemId === problemId))
+      setNotice('Already recorded. Difficulty was counted once.');
+    else {
+      setNotice(
+        outcome === 'fail'
+          ? 'Saved for revision.'
+          : 'Saved. Refresh Codeforces to verify your solve.',
       );
-    } finally {
-      setSyncing(false);
+      save({
+        ...profile,
+        reports: [...reports, { problemId, title, topic, outcome }],
+      });
     }
+    setPick(undefined);
   }
-
-  const lastSync = roadmap[0]?.progressSyncedAt ?? user?.progressSyncedAt;
-  const linkedHandle = roadmap[0]?.codeforcesHandle ?? user?.codeforcesHandle;
-  // A previously loaded review must not follow a newly linked account to the screen.
-  const matchingReview =
-    review?.codeforcesHandle === undefined ||
-    review.codeforcesHandle?.toLowerCase() === linkedHandle?.toLowerCase()
-      ? review
-      : undefined;
-  const liveLabel =
-    liveConnection === 'connected'
-      ? 'Live sync connected'
-      : liveConnection === 'connecting'
-        ? 'Connecting live sync…'
-        : 'Live sync offline';
-
+  const all = filters.match === 'all';
+  const custom = filters.difficulty === 'custom';
   return (
-    <div className="coach-dashboard" data-theme={dark ? 'dark' : 'light'}>
-      <header className="coach-top">
-        <div className="coach-wrap coach-top__inner">
-          <div className="coach-brand">
-            <span className="coach-logo">
-              <Code2 size={19} aria-hidden="true" />
-            </span>
-            CPCoach
-          </div>
-          <div className="coach-top__actions">
-            <button
-              className="coach-button"
-              disabled={syncing || !linkedHandle}
-              onClick={refreshCodeforces}
-            >
-              <RefreshCw size={16} aria-hidden="true" />
-              {syncing ? 'Refreshing…' : 'Refresh Codeforces'}
-            </button>
-            <button
-              className="coach-button coach-icon"
-              aria-label="Settings"
-              onClick={() => navigate('/settings')}
-            >
-              <Settings size={17} />
-            </button>
-            <button
-              className="coach-button coach-icon"
-              aria-label="Dark theme"
-              aria-pressed={dark}
-              onClick={toggleTheme}
-            >
-              {dark ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
-            <button
-              className="coach-button coach-icon"
-              aria-label="Log out"
-              onClick={logout}
-            >
-              <LogOut size={17} />
-            </button>
-          </div>
+    <main className="coach-wrap coach-main">
+      <div className="coach-intro">
+        <div>
+          <h1>
+            Your next <mark>practice</mark>
+          </h1>
+          <p className="coach-muted">@{handle} · Codeforces history</p>
         </div>
-      </header>
-      <main className="coach-wrap coach-main">
-        <div className="coach-intro">
-          <div>
-            <h1>
-              Your next <mark>practice</mark>
-            </h1>
-            <p className="coach-muted">
-              Work through one problem with hints available when you need them.
-            </p>
-          </div>
-          <div className="coach-account">
-            <strong>{user?.username}</strong>
-            {linkedHandle && <span>Codeforces: {linkedHandle}</span>}
-            <span>
-              {lastSync
-                ? `Codeforces synced ${new Date(lastSync).toLocaleString()}`
-                : 'Awaiting first Codeforces sync'}
-            </span>
-            <span
-              className={
-                liveConnection === 'connected' ? 'coach-connected' : ''
-              }
-              role="status"
-            >
-              {liveLabel}
-            </span>
-          </div>
-        </div>
-        {error && (
-          <div className="coach-alert" role="alert">
-            <p>{error}</p>
-            <button
-              className="coach-button coach-icon"
-              aria-label="Dismiss error"
-              onClick={() => setError(null)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
-        <div className="coach-layout">
-          <section
-            className="coach-card coach-practice"
-            aria-labelledby="practice-heading"
+        <details className="profile-tools">
+          <summary>Practice profile</summary>
+          <p>
+            Saved in this browser. Import replaces this handle’s practice notes
+            and filters.
+          </p>
+          <a
+            className="coach-button"
+            download={handle + '.json'}
+            href={
+              'data:application/json;charset=utf-8,' +
+              encodeURIComponent(JSON.stringify(profile))
+            }
           >
-            <h2 id="practice-heading" ref={practiceHeading} tabIndex={-1}>
-              {recommendation?.title ?? 'Current training'}
-            </h2>
-            <div role="status" aria-live="polite">
-              {feedbackNotice && (
-                <p className="coach-notice">{feedbackNotice}</p>
-              )}
-            </div>
-            {!recommendation && (
-              <div className="coach-start">
-                <p className="coach-muted">
-                  Get an unsolved problem matched to your topic history and
-                  rating target.
-                </p>
+            Export JSON
+          </a>
+          <label>
+            Import JSON
+            <input
+              type="file"
+              accept=".json"
+              disabled={loading}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  if (file.size > 2000000) throw Error();
+                  const next = parseProfile(await file.text(), handle, topics);
+                  if (
+                    !window.confirm(
+                      'Replace this profile with the imported practice data?',
+                    )
+                  )
+                    return;
+                  setNotice('Profile imported.');
+                  save(next);
+                  setManual(!!next.filters.topics.length);
+                  setPick(undefined);
+                } catch {
+                  setNotice(
+                    'Select a valid CPCoach profile for @' + handle + '.',
+                  );
+                }
+              }}
+            />
+          </label>
+        </details>
+      </div>
+      <div className="coach-layout">
+        <section className="coach-card coach-practice">
+          <fieldset disabled={loading || busy} className="filters">
+            <div className="coach-pills">
+              {['Coach picks', 'Choose a topic'].map((name, i) => (
                 <button
-                  className="coach-button coach-button--primary"
-                  disabled={loadingRec}
-                  onClick={getRecommendation}
-                >
-                  {loadingRec ? 'Finding a problem…' : 'Get Recommendation'}
-                </button>
-              </div>
-            )}
-            {recommendation && (
-              <>
-                <div className="coach-pills">
-                  <span className="coach-badge">{recommendation.topic}</span>
-                  <span className="coach-badge coach-badge--rating">
-                    {recommendation.rating ?? 'Unrated'}
-                  </span>
-                </div>
-                <p className="coach-rationale">{recommendation.rationale}</p>
-                <a
+                  key={name}
+                  aria-pressed={manual === Boolean(i)}
                   className="coach-button"
-                  href={recommendation.url}
-                  target="_blank"
-                  rel="noreferrer"
+                  onClick={() => {
+                    if (manual === Boolean(i)) return;
+                    setManual(Boolean(i));
+                    setPick(undefined);
+                    setEmpty(false);
+                    setNotice('');
+                    if (!i)
+                      save({
+                        ...profile,
+                        filters: { ...filters, topics: [], match: 'any' },
+                      });
+                  }}
                 >
-                  Open problem on Codeforces{' '}
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </a>
-                <PracticeHints
-                  key={`${recommendation.codeforcesHandle ?? linkedHandle}:${recommendation.problemId}`}
-                  tags={recommendation.tags}
-                />
-                <section className="coach-section">
-                  <h3>Report your practice</h3>
-                  <p className="coach-muted">
-                    Feedback adjusts your difficulty. Codeforces sync updates
-                    verified solves.
-                  </p>
-                  <label className="coach-assistance">
-                    Help used (optional)
-                    <select
-                      value={assistance}
-                      onChange={(event) =>
-                        setAssistance(event.target.value as Assistance | '')
-                      }
-                    >
-                      <option value="">Unspecified</option>
-                      <option value="assisted">Used help</option>
-                      <option value="independent">Solved independently</option>
-                    </select>
-                  </label>
-                  <div className="coach-pills">
-                    <button
-                      className="coach-button coach-button--primary"
-                      disabled={submittingFeedback}
-                      onClick={() => recordFeedback('pass')}
-                    >
-                      Solved
-                    </button>
-                    <button
-                      className="coach-button"
-                      disabled={submittingFeedback}
-                      onClick={() => recordFeedback('fail')}
-                    >
-                      Save for revision
-                    </button>
-                  </div>
-                </section>
+                  {name}
+                </button>
+              ))}
+            </div>
+            {manual && (
+              <>
+                <label>
+                  Match
+                  <select
+                    value={filters.match}
+                    onChange={(e) => change({ match: e.target.value })}
+                  >
+                    <option value="any">Any selected topic</option>
+                    <option value="all" disabled={filters.topics.length > 3}>
+                      All selected topics (up to 3)
+                    </option>
+                  </select>
+                </label>
+                <div className="topic-options">
+                  {topics.map((topic) => {
+                    const checked = filters.topics.includes(topic);
+                    return (
+                      <label key={topic}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={
+                            !checked && all && filters.topics.length >= 3
+                          }
+                          onChange={() =>
+                            change({
+                              topics: checked
+                                ? filters.topics.filter((t) => t !== topic)
+                                : [...filters.topics, topic],
+                            })
+                          }
+                        />
+                        {topic}
+                      </label>
+                    );
+                  })}
+                </div>
               </>
             )}
-          </section>
-          <PracticeReview
-            roadmap={roadmap}
-            verified={Boolean(lastSync)}
-            review={matchingReview}
-            preferredTopic={recommendation?.topic}
-            loading={reviewLoading}
-            error={reviewError}
-            onRetry={fetchReview}
-          />
-        </div>
-      </main>
-    </div>
+            <details open={custom || undefined}>
+              <summary>Practice filters · {filters.difficulty}</summary>
+              <div className="topic-options">
+                <label>
+                  Difficulty
+                  <select
+                    value={filters.difficulty}
+                    onChange={(e) => change({ difficulty: e.target.value })}
+                  >
+                    <option value="recommended">Recommended</option>
+                    <option value="easy">Easy (−200)</option>
+                    <option value="challenge">Challenge (+200)</option>
+                    <option value="custom">Custom range</option>
+                  </select>
+                </label>
+                <label>
+                  Attempts
+                  <select
+                    value={filters.attempt}
+                    onChange={(e) => change({ attempt: e.target.value })}
+                  >
+                    <option value="any">All unsolved</option>
+                    <option value="new">Unattempted</option>
+                    <option value="retry">Previously attempted</option>
+                  </select>
+                </label>
+                {custom &&
+                  (['min', 'max'] as const).map((bound) => (
+                    <label key={bound}>
+                      {bound === 'min' ? 'Minimum' : 'Maximum'} rating
+                      <input
+                        type="number"
+                        min={800}
+                        max={4000}
+                        step={100}
+                        value={filters[bound] || ''}
+                        onChange={(e) =>
+                          change({ [bound]: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  ))}
+              </div>
+            </details>
+            {custom &&
+              (filters.min < 800 ||
+                filters.max > 4000 ||
+                filters.min > filters.max) && (
+                <p role="alert">Choose an ordered range from 800 to 4000.</p>
+              )}
+            <button
+              className="coach-button coach-button--primary"
+              disabled={
+                (manual && !filters.topics.length) ||
+                (custom &&
+                  (filters.min < 800 ||
+                    filters.max > 4000 ||
+                    filters.min > filters.max))
+              }
+              onClick={find}
+            >
+              {loading
+                ? 'Finding a problem…'
+                : pick
+                  ? 'Give me another'
+                  : 'Get Recommendation'}
+            </button>
+            {empty && custom && (
+              <button
+                className="coach-button"
+                onClick={() =>
+                  change({
+                    min: Math.max(800, filters.min - 100),
+                    max: Math.min(4000, filters.max + 100),
+                  })
+                }
+              >
+                Widen range by 100
+              </button>
+            )}
+          </fieldset>
+          <div role="status">
+            {notice && <p className="coach-notice">{notice}</p>}
+          </div>
+          {pick && (
+            <section className="coach-section">
+              <h2>{pick.title}</h2>
+              <div className="coach-pills">
+                <span className="coach-badge">{pick.topic}</span>
+                <span className="coach-badge coach-badge--rating">
+                  {pick.rating ?? 'Unrated'}
+                </span>
+              </div>
+              <p className="coach-rationale">{pick.rationale}</p>
+              <a
+                className="coach-button"
+                href={pick.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open problem on Codeforces ↗
+              </a>
+              <PracticeHints key={pick.problemId} tags={pick.tags} />
+              <section className="coach-section">
+                <h3>Report your practice</h3>
+                <label className="coach-assistance">
+                  Help used
+                  <select
+                    value={help}
+                    onChange={(e) => setHelp(e.target.value as Outcome)}
+                  >
+                    <option value="independent">Solved independently</option>
+                    <option value="hint">Used a hint</option>
+                    <option value="editorial">Read an editorial</option>
+                  </select>
+                </label>
+                <div className="coach-pills">
+                  <button
+                    disabled={loading || busy}
+                    className="coach-button coach-button--primary"
+                    onClick={() => report(help)}
+                  >
+                    Solved
+                  </button>
+                  <button
+                    disabled={loading || busy}
+                    className="coach-button"
+                    onClick={() => report('fail')}
+                  >
+                    Save for revision
+                  </button>
+                </div>
+              </section>
+            </section>
+          )}
+        </section>
+        <PracticeReview
+          roadmap={roadmap}
+          review={review}
+          preferredTopic={pick?.topic}
+        />
+      </div>
+    </main>
   );
 }
