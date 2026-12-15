@@ -4,6 +4,15 @@ CPCoach helps competitive programmers decide what to practice next.
 
 ## Language
 
+**Problem ID**:
+The Codeforces contest number followed by the problem index, such as `1154E`.
+
+**Target rating**:
+The difficulty CPCoach aims for in a **roadmap topic**. A learner's **practice profile** can adjust it in steps of 50 or 100.
+
+**Recommendation rationale**:
+The explanation of how a problem fits the learner's topic history and **target rating**, including any **broad match**.
+
 **Roadmap topic**:
 One of the 16 practice categories a learner can choose. Several topics can share a Codeforces tag.
 
