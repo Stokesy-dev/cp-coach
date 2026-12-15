@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { endpoint } from '../api';
 import {
-  defaults,
-  parseProfile,
+  practiceProfile,
+  validRange,
+  type Filters,
   summarize,
-  type Profile,
   type History,
   type Outcome,
 } from '../profile';
@@ -30,25 +30,30 @@ export default function Dashboard({
   history: History;
   busy: boolean;
 }) {
-  const key = 'cpcoach-profile:' + handle;
-  const topics = history.progress.map((row) => row.topic);
-  const [profile, setProfile] = useState<Profile>(() => {
-    const saved = localStorage.getItem(key);
-    if (saved)
-      try {
-        return parseProfile(saved, handle, topics);
-      } catch {}
-    return { handle, filters: defaults, reports: [] };
-  });
-  const { filters, reports } = profile;
+  const topics = useMemo(
+    () => history.progress.map((row) => row.topic),
+    [history.progress],
+  );
+  const store = useMemo(
+    () => practiceProfile(handle, topics),
+    [handle, topics],
+  );
+  const { key } = store;
+  const [saved, setSaved] = useState(store.load);
+  const { profile, notice } = saved;
+  const { reports } = profile;
+  const [draft, setDraft] = useState<Filters>();
+  const filters = draft ?? profile.filters;
   const [manual, setManual] = useState(filters.topics.length > 0);
-  const [seen, setSeen] = useState<string[]>(() =>
-    sessionStorage.getItem(key)?.split(',').filter(Boolean) ?? [],
+  const [seen, setSeen] = useState<string[]>(
+    () => sessionStorage.getItem(key)?.split(',').filter(Boolean) ?? [],
   );
   const [pick, setPick] = useState<Pick>();
   const [help, setHelp] = useState<Outcome>('independent');
   const [loading, setLoading] = useState(false);
-  const [notice, setNotice] = useState('');
+  function setNotice(message: string) {
+    setSaved((current) => ({ ...current, notice: message }));
+  }
   const [empty, setEmpty] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const { targets, roadmap, review } = summarize(history, reports);
@@ -63,37 +68,24 @@ export default function Dashboard({
   useEffect(() => {
     function sync(event: StorageEvent) {
       if (event.key === key && event.newValue) {
-        try {
-          const next = parseProfile(event.newValue, handle, topics);
-          setProfile(next);
-          setManual(!!next.filters.topics.length);
-        } catch {}
+        const next = store.load();
+        if (next.unreadable) {
+          return;
+        }
+        setSaved(next);
+        setDraft(undefined);
+        setManual(!!next.profile.filters.topics.length);
       }
     }
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
-  }, [history]);
-  function save(next: Profile) {
-    setProfile(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      setNotice('Storage is full. Export your profile before leaving.');
-    }
-  }
-  function change(update: Partial<typeof defaults>) {
-    const next = { ...filters, ...update };
-    setNotice('');
+  }, [store, key]);
+  function change(update: Partial<Filters>, choosing = manual) {
+    const next = store.edit(profile, { ...filters, ...update }, choosing);
+    setDraft(next.draft);
+    setSaved(next);
     setEmpty(false);
     setPick(undefined);
-    setProfile({ ...profile, filters: next });
-    if (
-      next.min >= 800 &&
-      next.max <= 4000 &&
-      next.min <= next.max &&
-      (!manual || next.topics.length)
-    )
-      save({ ...profile, filters: next });
   }
   async function find() {
     setLoading(true);
@@ -136,19 +128,8 @@ export default function Dashboard({
   function report(outcome: Outcome) {
     if (!pick) return;
     const { problemId, title, topic } = pick;
-    if (reports.some((r) => r.problemId === problemId))
-      setNotice('Already recorded. Difficulty was counted once.');
-    else {
-      setNotice(
-        outcome === 'fail'
-          ? 'Saved for revision.'
-          : 'Saved. Refresh Codeforces to verify your solve.',
-      );
-      save({
-        ...profile,
-        reports: [...reports, { problemId, title, topic, outcome }],
-      });
-    }
+    const next = store.record(profile, { problemId, title, topic, outcome });
+    setSaved(next);
     setPick(undefined);
   }
   const all = filters.match === 'all';
@@ -173,7 +154,7 @@ export default function Dashboard({
             download={handle + '.json'}
             href={
               'data:application/json;charset=utf-8,' +
-              encodeURIComponent(JSON.stringify(profile))
+              encodeURIComponent(store.exportJSON(profile))
             }
           >
             Export JSON
@@ -190,16 +171,15 @@ export default function Dashboard({
                 if (!file) return;
                 try {
                   if (file.size > 2000000) throw Error();
-                  const next = parseProfile(await file.text(), handle, topics);
-                  if (
-                    !window.confirm(
+                  const next = store.importJSON(await file.text(), () =>
+                    window.confirm(
                       'Replace this profile with the imported practice data?',
-                    )
-                  )
-                    return;
-                  setNotice('Profile imported.');
-                  save(next);
-                  setManual(!!next.filters.topics.length);
+                    ),
+                  );
+                  if (!next) return;
+                  setSaved(next);
+                  setDraft(undefined);
+                  setManual(!!next.profile.filters.topics.length);
                   setPick(undefined);
                 } catch {
                   setNotice(
@@ -226,11 +206,7 @@ export default function Dashboard({
                     setPick(undefined);
                     setEmpty(false);
                     setNotice('');
-                    if (!i)
-                      save({
-                        ...profile,
-                        filters: { ...filters, topics: [], match: 'any' },
-                      });
+                    if (!i) change({ topics: [], match: 'any' }, false);
                   }}
                 >
                   {name}
@@ -321,20 +297,16 @@ export default function Dashboard({
                   ))}
               </div>
             </details>
-            {custom &&
-              (filters.min < 800 ||
-                filters.max > 4000 ||
-                filters.min > filters.max) && (
-                <p role="alert">Choose an ordered range from 800 to 4000.</p>
-              )}
+            {custom && !validRange(filters) && (
+              <p role="alert">
+                Choose whole numbers from 800 to 4000 with minimum ≤ maximum.
+              </p>
+            )}
             <button
               className="coach-button coach-button--primary"
               disabled={
                 (manual && !filters.topics.length) ||
-                (custom &&
-                  (filters.min < 800 ||
-                    filters.max > 4000 ||
-                    filters.min > filters.max))
+                (custom && !validRange(filters))
               }
               onClick={find}
             >
