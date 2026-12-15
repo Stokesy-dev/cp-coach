@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { topicToTags, type RoadmapTopic } from '../src/config/roadmap';
+import { topicTags } from '../src/config/roadmap';
 import type { CFProblem, CFSubmission } from '../src/services/codeforces';
+import { creditedTopics } from '../src/services/topicEvidence';
 import { summarizePracticeHistory } from '../src/services/practiceHistory';
 import { getRatingBands } from '../src/services/rating';
 import { generateTargetRecommendation } from '../src/services/recommendationEngine';
@@ -21,7 +22,8 @@ function legacyPool(progress: Profile, problems: CFProblem[], solved: ReadonlySe
   const weakest = [...progress].sort((a, b) =>
     calculateWeaknessScore(b.attemptedCount, b.solvedCount) -
     calculateWeaknessScore(a.attemptedCount, a.solvedCount))[0]!;
-  const tags = topicToTags[weakest.topic as RoadmapTopic];
+  // The legacy baseline deliberately treats all mapped tags alike.
+  const tags = Object.keys(topicTags[weakest.topic]);
   const candidates = problems.filter(p => !solved.has(id(p)) && p.tags.some(tag => tags.includes(tag)));
   for (const band of getRatingBands(weakest.targetRating)) {
     const bucket = candidates.filter(p => p.rating !== undefined && p.rating >= band.min && p.rating <= band.max);
@@ -54,8 +56,8 @@ for (const [profileIndex, file] of histories.entries()) {
     const available = new Set(catalog.map(id).filter(key => !solvedProblemIds.has(key)));
     const accepted = holdout.filter(s => s.verdict === 'OK' && available.has(id(s.problem)));
     const futureSolves = new Set(accepted.map(s => id(s.problem)));
-    const futureTags = new Set(accepted.flatMap(s => s.problem.tags ?? []));
-    const topicHit = (topic: string) => topicToTags[topic as RoadmapTopic]?.some(tag => futureTags.has(tag)) ?? false;
+    const futureTopics = new Set<string>(accepted.flatMap(s => [...creditedTopics(s.problem)]));
+    const topicHit = (topic: string) => futureTopics.has(topic);
     const legacy = legacyPool(progress, catalog, solvedProblemIds);
     const result = generateTargetRecommendation(progress, catalog, solvedProblemIds);
     const target = progress.find(row => row.topic === result?.topic)?.targetRating;

@@ -151,3 +151,31 @@ it('keeps unsaved reports exportable when storage is full', () => {
   };
   expect(store.load().notice).toMatch(/unavailable/);
 });
+
+it('keeps personal feedback for a broad fallback separate from verified progress', () => {
+  const { store } = setup({ ...original, reports: [] });
+  const { profile } = store.record(store.load().profile, {
+    ...hint,
+    outcome: 'independent',
+  });
+  const result = summarize(
+    {
+      progress: [
+        {
+          topic: 'Graphs',
+          targetRating: 1200,
+          attemptedCount: 0,
+          solvedCount: 0,
+        },
+      ],
+      solved: [hint.problemId],
+      recentContest: null,
+    },
+    profile.reports,
+  );
+  expect(result.roadmap[0]).toMatchObject({
+    targetRating: 1300,
+    attemptedCount: 0,
+    solvedCount: 0,
+  });
+});

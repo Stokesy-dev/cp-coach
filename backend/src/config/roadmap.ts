@@ -19,21 +19,23 @@ export const roadmapTopics = [
 
 export type RoadmapTopic = typeof roadmapTopics[number];
 
-export const topicToTags: Record<RoadmapTopic, string[]> = {
-  "Arrays & Strings": ["implementation", "strings", "sortings"],
-  "Hashing": ["hashing", "math"],
-  "Two Pointers": ["two pointers"],
-  "Sliding Window": ["two pointers"],
-  "Binary Search": ["binary search"],
-  "Stack & Queue": ["data structures"],
-  "Linked List": ["data structures"],
-  "Trees & BST": ["trees", "dfs and similar"],
-  "Heap": ["data structures"],
-  "Backtracking": ["brute force", "dfs and similar"],
-  "Graphs": ["graphs", "dfs and similar", "shortest paths"],
-  "Dynamic Programming": ["dp"],
-  "Trie": ["strings", "data structures", "trees"],
-  "Union Find (DSU)": ["dsu"],
-  "Segment Tree (basic)": ["data structures", "trees"],
-  "Bit Manipulation": ["bitmasks"]
+// Specificity belongs to the tag/topic pair. For example, "strings" is
+// direct for Arrays & Strings but only broad evidence for Trie.
+export const topicTags: Record<RoadmapTopic, Record<string, 'direct' | 'broad'>> = {
+  "Arrays & Strings": { implementation: 'broad', strings: 'direct', sortings: 'broad' },
+  "Hashing": { hashing: 'direct', math: 'broad' },
+  "Two Pointers": { "two pointers": 'direct' },
+  "Sliding Window": { "two pointers": 'broad' },
+  "Binary Search": { "binary search": 'direct' },
+  "Stack & Queue": { "data structures": 'broad' },
+  "Linked List": { "data structures": 'broad' },
+  "Trees & BST": { trees: 'direct', "dfs and similar": 'broad' },
+  "Heap": { "data structures": 'broad' },
+  "Backtracking": { "brute force": 'broad', "dfs and similar": 'broad' },
+  "Graphs": { graphs: 'direct', "dfs and similar": 'broad', "shortest paths": 'direct' },
+  "Dynamic Programming": { dp: 'direct' },
+  "Trie": { strings: 'broad', "data structures": 'broad', trees: 'broad' },
+  "Union Find (DSU)": { dsu: 'direct' },
+  "Segment Tree (basic)": { "data structures": 'broad', trees: 'broad' },
+  "Bit Manipulation": { bitmasks: 'direct' },
 };

@@ -1,6 +1,7 @@
 import type { RoadmapProgress } from '@prisma/client';
 import type { CFProblem } from './codeforces';
-import { roadmapTopics, topicToTags, type RoadmapTopic } from '../config/roadmap';
+import type { RoadmapTopic } from '../config/roadmap';
+import { practiceMatches } from './topicEvidence';
 
 type TopicProgress = Pick<RoadmapProgress, 'topic' | 'targetRating' | 'attemptedCount' | 'solvedCount'>;
 type Candidate = {
@@ -10,6 +11,7 @@ type Candidate = {
   gap: number;
   score: number;
   hasFeedback: boolean;
+  broad: RoadmapTopic[];
 };
 
 export interface RecommendationResult {
@@ -23,6 +25,9 @@ export interface RecommendationResult {
 }
 
 function preferred(candidate: Candidate, current: Candidate): boolean {
+  if (candidate.broad.length !== current.broad.length) return candidate.broad.length < current.broad.length;
+  if ((candidate.problem.rating === undefined) !== (current.problem.rating === undefined))
+    return candidate.problem.rating !== undefined;
   if (candidate.hasFeedback !== current.hasFeedback) return !candidate.hasFeedback;
   if (candidate.score !== current.score) return candidate.score > current.score;
   if (candidate.gap !== current.gap) return candidate.gap < current.gap;
@@ -43,7 +48,7 @@ function explain({ problem, topic, gap }: Candidate): string {
     ? `You have no verified attempts in ${topic.topic} yet.`
     : `You’ve solved ${topic.solvedCount} of ${topic.attemptedCount} attempted problems in ${topic.topic}.`;
   if (problem.rating === undefined) {
-    return `${history} The available problems are unrated, so this pick gives you practice in that topic.`;
+    return `${history} This problem is unrated, so its difficulty cannot be compared with your target.`;
   }
   const fit = gap === 0
     ? `It matches your ${topic.targetRating} target.`
@@ -56,22 +61,16 @@ export function generateTargetRecommendation(
   allProblems: CFProblem[],
   solvedProblemIds: ReadonlySet<string>,
   feedbackProblemIds: ReadonlySet<string> = new Set(),
-  accepts?: (problem: CFProblem, topic: RoadmapTopic) => boolean,
+  required: RoadmapTopic[] = [],
 ): RecommendationResult | null {
-  const profilesByTag = new Map<string, { topic: TopicProgress; need: number }[]>();
+  const profiles = new Map<string, { topic: TopicProgress; need: number }>();
   for (const topic of progress) {
-    if (!roadmapTopics.includes(topic.topic as RoadmapTopic)) continue;
     // One prior solve and one prior miss keep small histories close to neutral.
     const need = (Math.max(0, topic.attemptedCount - topic.solvedCount) + 1) / (topic.attemptedCount + 2);
-    for (const tag of topicToTags[topic.topic as RoadmapTopic]) {
-      const profiles = profilesByTag.get(tag) ?? [];
-      profiles.push({ topic, need });
-      profilesByTag.set(tag, profiles);
-    }
+    profiles.set(topic.topic, { topic, need });
   }
 
-  let rated: Candidate | undefined;
-  let unrated: Candidate | undefined;
+  let selection: Candidate | undefined;
   for (const problem of allProblems) {
     const contestId = problem.contestId;
     if (contestId === undefined || !Number.isSafeInteger(contestId) || contestId < 1 || contestId > 999_999_999 ||
@@ -79,37 +78,33 @@ export function generateTargetRecommendation(
     const problemId = `${contestId}${problem.index}`;
     if (solvedProblemIds.has(problemId)) continue;
     if (problem.rating !== undefined && !Number.isFinite(problem.rating)) continue;
-    for (const tag of problem.tags ?? []) {
-      for (const { topic, need } of profilesByTag.get(tag) ?? []) {
-        if (accepts && !accepts(problem, topic.topic as RoadmapTopic)) continue;
-        const gap = problem.rating === undefined ? 0 : Math.abs(problem.rating - topic.targetRating);
-        const candidate: Candidate = {
-          problem,
-          contestId,
-          topic,
-          gap,
-          score: 2 * need - gap / 200,
-          hasFeedback: feedbackProblemIds.has(problemId),
-        };
-        if (problem.rating === undefined) {
-          if (!unrated || preferred(candidate, unrated)) unrated = candidate;
-        } else if (!rated || preferred(candidate, rated)) {
-          rated = candidate;
-        }
-      }
+    for (const match of practiceMatches(problem, required)) {
+      const profile = profiles.get(match.topic);
+      if (!profile) continue;
+      const { topic, need } = profile;
+      const gap = problem.rating === undefined ? 0 : Math.abs(problem.rating - topic.targetRating);
+      const candidate: Candidate = {
+        problem, contestId, topic, gap,
+        broad: match.broad,
+        score: 2 * need - gap / 200,
+        hasFeedback: feedbackProblemIds.has(problemId),
+      };
+      if (!selection || preferred(candidate, selection)) selection = candidate;
     }
   }
 
-  const selection = rated ?? unrated;
   if (!selection) return null;
-  const { problem, topic, contestId } = selection;
+  const { problem, topic, contestId, broad } = selection;
+  let rationale = explain(selection);
+  if (required.length > 1) rationale += ' Selected topics: ' + required.join(', ') + '.';
+  if (broad.length) rationale += ' Broad tag match only for ' + broad.join(', ') + '. The exact technique may differ.';
   return {
     title: problem.name,
     url: `https://codeforces.com/contest/${contestId}/problem/${problem.index}`,
     rating: problem.rating,
-    tags: problem.tags,
+    tags: problem.tags ?? [],
     topic: topic.topic,
-    rationale: explain(selection),
+    rationale,
     problemId: `${contestId}${problem.index}`,
   };
 }
