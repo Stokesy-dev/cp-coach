@@ -14,7 +14,10 @@ Practice in which CPCoach chooses the topic and recommends a problem.
 Practice in which the learner selects one or more **roadmap topics** and CPCoach recommends a matching problem.
 
 **Practice profile**:
-A learner's personal preferences, difficulty adjustments and revision list for a Codeforces handle. Different learners can practise with the same handle while keeping separate profiles.
+A learner's saved practice preferences, difficulty adjustments and revision list for a Codeforces handle. Different learners can practise with the same handle while keeping separate profiles.
+
+**Draft filters**:
+Unfinished changes to a learner's practice preferences, such as a custom rating range with a missing minimum. The **practice profile** retains the last valid preferences while the learner edits them.
 
 **Match any**:
 A problem qualifies if it matches at least one selected **roadmap topic**.
