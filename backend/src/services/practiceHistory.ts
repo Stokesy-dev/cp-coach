@@ -1,4 +1,5 @@
-import { roadmapTopics, topicToTags } from '../config/roadmap';
+import { roadmapTopics } from '../config/roadmap';
+import { creditedTopics } from './topicEvidence';
 import type { CFSubmission } from './codeforces';
 import { calculateInitialTargetRating } from './rating';
 
@@ -16,12 +17,13 @@ export function summarizePracticeHistory(submissions: CFSubmission[]) {
       byProblem.set(key, { problem, solved: verdict === 'OK' });
     }
   }
-  const problems = [...byProblem.values()];
+  const problems = [...byProblem.values()].map(entry => ({
+    ...entry, topics: creditedTopics(entry.problem),
+  }));
   const solvedRatings = problems.flatMap(({ problem, solved }) =>
     solved && problem.rating != null ? [problem.rating] : []);
   const progress = roadmapTopics.map(topic => {
-    const attempted = problems.filter(({ problem }) =>
-      problem.tags?.some(tag => topicToTags[topic].includes(tag)));
+    const attempted = problems.filter(({ topics }) => topics.has(topic));
     const solved = attempted.filter(problem => problem.solved);
     const ratings = solved.flatMap(({ problem }) => problem.rating == null ? [] : [problem.rating]);
     return {

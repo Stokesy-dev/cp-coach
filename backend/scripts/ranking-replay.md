@@ -2,7 +2,9 @@
 
 The benchmark rebuilds a profile from public submission history strictly before each chronological cutoff at 25%, 50%, and 75% of the observed submissions. It holds out the next 20 submissions and filters the shared problem catalog to contests that had ended before the cutoff. Both selectors use the same pre-cutoff profile and solved set. This replay initializes ratings from submissions because private practice feedback is unavailable. Old-selector topic ties use roadmap order in the replay. Deployed row order was unspecified. It models the old selector's probabilities across its first eligible rating band and compares them with the deterministic ranker.
 
-## One local run
+Topic overlap now requires a direct or curated match in a held-out solve. The legacy selector still considers every mapped tag when building its candidate pool.
+
+## Historical run before the topic credit change
 
 Snapshots were downloaded December 13, 2026. Four public histories were drawn from the returned prefix of Round 2195 rating changes, near ratings 950, 1150, 1350, and 1550. They contained 160, 59, 160, and 160 submissions. The current catalog is a proxy for historical availability. Tag revisions and earlier submissions outside the snapshots are unknown.
 
