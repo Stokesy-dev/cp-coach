@@ -54,12 +54,21 @@ let pendingProblems: Promise<CFProblem[]> | undefined;
 const pendingSubmissions = new Map<string, Promise<CFSubmission[]>>();
 const submissionsCacheMap = new Map<string, CacheEntry<CFSubmission[]>>();
 
+function rememberSubmissions(handle: string, entry: CacheEntry<CFSubmission[]>) {
+  submissionsCacheMap.delete(handle);
+  if (submissionsCacheMap.size >= 32) {
+    submissionsCacheMap.delete(submissionsCacheMap.keys().next().value!);
+  }
+  submissionsCacheMap.set(handle, entry);
+}
+
 export async function fetchUserSubmissions(handle: string, { fresh = false } = {}): Promise<CFSubmission[]> {
   const now = Date.now();
   const normalizedHandle = handle.toLowerCase().trim();
   const cached = submissionsCacheMap.get(normalizedHandle);
 
   if (!fresh && cached && now - cached.timestamp < SUBMISSIONS_CACHE_TTL_MS) {
+    rememberSubmissions(normalizedHandle, cached);
     return cached.data;
   }
 
@@ -81,8 +90,7 @@ async function loadSubmissions(handle: string, normalizedHandle: string, started
     const submissions = response.data.result;
     if (!Array.isArray(submissions)) throw new Error('Invalid submission history');
     if ((submissionsCacheMap.get(normalizedHandle)?.timestamp ?? -1) <= startedAt) {
-      if (submissionsCacheMap.size >= 32) submissionsCacheMap.delete(submissionsCacheMap.keys().next().value!);
-      submissionsCacheMap.set(normalizedHandle, { data: submissions, timestamp: startedAt });
+      rememberSubmissions(normalizedHandle, { data: submissions, timestamp: startedAt });
     }
     return submissions;
   } catch (error: any) {
