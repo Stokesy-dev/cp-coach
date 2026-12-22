@@ -166,3 +166,58 @@ it('keeps previous reports and the last valid range after leaving an unfinished 
   ]);
   expect(JSON.parse(store.get(key)!)).toEqual(exported());
 });
+
+it('can practise and export reports even when browser storage is denied', async () => {
+  const denied = () => { throw new DOMException('Storage denied', 'SecurityError'); };
+  vi.stubGlobal('localStorage', { getItem: denied, setItem: denied, removeItem: denied });
+  vi.stubGlobal('sessionStorage', { getItem: denied, setItem: denied });
+  vi.spyOn(axios, 'get').mockResolvedValue({
+    data: {
+      progress: [{ topic: 'Graphs', targetRating: 1200, attemptedCount: 0, solvedCount: 0 }],
+      solved: [],
+      recentContest: null,
+    },
+  });
+  vi.spyOn(axios, 'post').mockResolvedValue({
+    data: { problemId: '20C', topic: 'Graphs', title: 'Dijkstra?', tags: ['graphs'],
+      rating: 1200, url: 'https://codeforces.com/contest/20/problem/C' },
+  });
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Dark theme' }));
+  expect(screen.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.change(screen.getByLabelText('Codeforces handle'), { target: { value: 'tester' } });
+  fireEvent.click(screen.getByText('Start practising'));
+  await screen.findByText('Export JSON');
+  expect(screen.queryByText(/Could not load Codeforces history/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Get Recommendation'));
+  await screen.findByText('Dijkstra?');
+  fireEvent.click(screen.getByRole('button', { name: 'Solved' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Export your profile before leaving');
+  const href = screen.getByText('Export JSON').getAttribute('href')!;
+  expect(JSON.parse(decodeURIComponent(href.split(',')[1])).reports).toEqual([
+    expect.objectContaining({ problemId: '20C', outcome: 'independent' }),
+  ]);
+  fireEvent.click(screen.getByText('Switch handle'));
+  expect(screen.getByText('Start practising')).toBeInTheDocument();
+});
+
+it('does not report a failed Codeforces request when only saving the handle fails', async () => {
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => { throw new DOMException('Storage full', 'QuotaExceededError'); },
+    removeItem: vi.fn(),
+  });
+  vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn() });
+  vi.spyOn(axios, 'get').mockResolvedValue({
+    data: {
+      progress: [{ topic: 'Graphs', targetRating: 1200, attemptedCount: 0, solvedCount: 0 }],
+      solved: [],
+      recentContest: null,
+    },
+  });
+  render(<App />);
+  fireEvent.change(screen.getByLabelText('Codeforces handle'), { target: { value: 'tester' } });
+  fireEvent.click(screen.getByText('Start practising'));
+  await screen.findByText('Export JSON');
+  expect(screen.queryByText(/Could not load Codeforces history/)).not.toBeInTheDocument();
+});
