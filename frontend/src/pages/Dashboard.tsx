@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { endpoint } from '../api';
+import { readPreference, writePreference } from '../browserPreferences';
 import {
   practiceProfile,
   validRange,
@@ -46,7 +47,7 @@ export default function Dashboard({
   const filters = draft ?? profile.filters;
   const [manual, setManual] = useState(filters.topics.length > 0);
   const [seen, setSeen] = useState<string[]>(
-    () => sessionStorage.getItem(key)?.split(',').filter(Boolean) ?? [],
+    () => readPreference('sessionStorage', key)?.split(',').filter(Boolean) ?? [],
   );
   const [pick, setPick] = useState<Pick>();
   const [help, setHelp] = useState<Outcome>('independent');
@@ -107,9 +108,7 @@ export default function Dashboard({
       if (request.signal.aborted) return;
       const updated = [...seen, data.problemId];
       setSeen(updated);
-      try {
-        sessionStorage.setItem(key, updated.join(','));
-      } catch {
+      if (!writePreference('sessionStorage', key, updated.join(','))) {
         setNotice('Skipped problems will reset on reload.');
       }
       setPick(data);

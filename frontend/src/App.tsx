@@ -4,15 +4,17 @@ import axios from 'axios';
 import Dashboard from './pages/Dashboard';
 import type { History } from './profile';
 import { endpoint } from './api';
+import { readPreference, writePreference } from './browserPreferences';
 import './pages/Dashboard.css';
 
 export default function App() {
   const [dark, setDark] = useState(
-    () => localStorage.getItem('cpcoach-practice-theme') === 'dark',
+    () => readPreference('localStorage', 'cpcoach-practice-theme') === 'dark',
   );
   const [recent, setRecent] = useState(
     () =>
-      localStorage.getItem('cpcoach-recent')?.split(',').filter(Boolean) ?? [],
+      readPreference('localStorage', 'cpcoach-recent')
+        ?.split(',').filter(Boolean) ?? [],
   );
   const [handle, setHandle] = useState('');
   const [current, setCurrent] = useState('');
@@ -42,8 +44,8 @@ export default function App() {
       setCurrent(key);
       const next = [key, ...recent.filter((item) => item !== key)].slice(0, 5);
       setRecent(next);
-      localStorage.setItem('cpcoach-recent', next.join(','));
-      localStorage.setItem('cpcoach-current', key);
+      writePreference('localStorage', 'cpcoach-recent', next.join(','));
+      writePreference('localStorage', 'cpcoach-current', key);
       window.history.replaceState(null, '', '/dashboard');
     } catch {
       if (!controller.signal.aborted)
@@ -55,13 +57,13 @@ export default function App() {
     }
   }
   useEffect(() => {
-    const previous = localStorage.getItem('cpcoach-current');
+    const previous = readPreference('localStorage', 'cpcoach-current');
     if (previous) void open(previous);
     else window.history.replaceState(null, '', '/');
     return () => request.current?.abort();
   }, []);
   function switchHandle() {
-    localStorage.removeItem('cpcoach-current');
+    writePreference('localStorage', 'cpcoach-current', null);
     setHistory(undefined);
     setCurrent('');
     setHandle('');
@@ -102,7 +104,8 @@ export default function App() {
               aria-label="Dark theme"
               aria-pressed={dark}
               onClick={() => {
-                localStorage.setItem(
+                writePreference(
+                  'localStorage',
                   'cpcoach-practice-theme',
                   dark ? 'light' : 'dark',
                 );
