@@ -4,11 +4,15 @@ import type { CFSubmission } from './codeforces';
 import { calculateInitialTargetRating } from './rating';
 
 type Problem = CFSubmission['problem'];
+
+function isCompletedAttempt(verdict: string | undefined): boolean {
+  return !!verdict && !['SKIPPED', 'TESTING', 'SUBMITTED'].includes(verdict);
+}
 export function summarizePracticeHistory(submissions: CFSubmission[]) {
   const byProblem = new Map<string, { problem: Problem; solved: boolean }>();
   const submissionIds = new Set<number>();
   for (const { id, problem, verdict } of submissions) {
-    if (!verdict || verdict === 'TESTING' || verdict === 'SKIPPED' ||
+    if (!isCompletedAttempt(verdict) ||
         !problem.contestId || !problem.index || submissionIds.has(id)) continue;
     submissionIds.add(id);
     const key = `${problem.contestId}${problem.index}`;
@@ -43,7 +47,7 @@ export function summarizePracticeHistory(submissions: CFSubmission[]) {
 export function summarizeLatestContest(submissions: CFSubmission[]) {
   const eligible = submissions.filter(({ author, contestId, problem, verdict }) =>
     author?.participantType === 'CONTESTANT' && typeof contestId === 'number' && Number.isSafeInteger(contestId) && contestId > 0 &&
-    Boolean(problem?.index) && verdict && !['SKIPPED', 'TESTING', 'SUBMITTED'].includes(verdict));
+    Boolean(problem?.index) && isCompletedAttempt(verdict));
   const latest = eligible.reduce<CFSubmission | undefined>((current, submission) =>
     !current || submission.creationTimeSeconds > current.creationTimeSeconds ? submission : current, undefined);
   if (!latest?.contestId) return null;
